@@ -105,7 +105,7 @@ export default function JoinPage({ params }: Props) {
           ASN Pfeil Phönix
         </div>
         <div style={{ fontSize: 13, color: '#8A8F9E', marginBottom: 28 }}>
-          Spielanalyse · Konto erstellen
+          Trainerportal · Konto erstellen
         </div>
 
         {validating && (

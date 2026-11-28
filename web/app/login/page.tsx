@@ -52,7 +52,7 @@ export default function LoginPage() {
           ASN Pfeil Phönix
         </div>
         <div style={{ fontSize: 13, color: '#8A8F9E', marginBottom: 28 }}>
-          Spielanalyse · Anmelden
+          Trainerportal · Anmelden
         </div>
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <input

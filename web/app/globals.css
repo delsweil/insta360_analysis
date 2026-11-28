@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* The pages ask for these fonts by name ('Bebas Neue', 'DM Sans', 'Caveat'). Declaring them here makes the names resolve to the files in app/fonts, whatever is installed on the device. */
+@font-face { font-family: 'Bebas Neue'; src: url('./fonts/bebas-neue-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('./fonts/dm-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('./fonts/dm-sans-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('./fonts/dm-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Caveat'; src: url('./fonts/caveat-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Caveat'; src: url('./fonts/caveat-latin-700-normal.woff2') format('woff2'); font-weight: 600 700; font-style: normal; font-display: swap; }
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

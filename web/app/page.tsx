@@ -3,266 +3,79 @@
 export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
-import { supabase, type Game, getCurrentUserRole, isCoachOrAdmin } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { supabase, getCurrentUserRole, isCoachOrAdmin, type UserRole } from '@/lib/supabase'
 import Topbar from '@/components/Topbar'
 
-export default function HomePage() {
-  const [games, setGames] = useState<Game[]>([])
-  const [user, setUser] = useState<any>(null)
-  const [canDelete, setCanDelete] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+const NAVY = '#0f2972'
+
+type Tile = { id: string; title: string; text: string; href: string; icon: React.ReactNode; links?: { label: string; href: string }[]; coachOnly?: boolean }
+
+const icon = (d: React.ReactNode) => <svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
+
+const TILES: Tile[] = [
+  {
+    id: 'games', title: 'Spiele', href: '/games',
+    text: 'Aufgezeichnete Spiele mit der Insta360 ansehen, markieren und analysieren.',
+    icon: icon(<><rect x="3" y="7" width="28" height="20" rx="3" /><path d="M14 12.5L21.5 17L14 21.5Z" /></>),
+  },
+  {
+    id: 'training', title: 'Training', href: '/sessions', coachOnly: true,
+    text: 'Trainingseinheiten planen, Übungen und Spielformen zeichnen und animieren, die Bibliothek nutzen.',
+    icon: icon(<><rect x="4" y="5" width="26" height="24" rx="3" /><path d="M4 12H30M11 18H17M11 23H23" /></>),
+    links: [{ label: 'Einheiten', href: '/sessions' }, { label: 'Bibliothek', href: '/library' }],
+  },
+  {
+    id: 'ausbildung', title: 'Ausbildung', href: '/ausbildung', coachOnly: true,
+    text: 'Videos und Material für Trainerinnen und Trainer, zum Beispiel zu unserem Spielmodell.',
+    icon: icon(<><path d="M17 6L3 13L17 20L31 13Z" /><path d="M8 16V23C8 23 11 27 17 27C23 27 26 23 26 23V16" /></>),
+  },
+]
+
+export default function PortalPage() {
   const router = useRouter()
+  const [email, setEmail] = useState<string | undefined>()
+  const [role, setRole] = useState<UserRole | null>(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        router.push('/login')
-        return
-      }
-      setUser(user)
-
-      const role = await getCurrentUserRole()
-      setCanDelete(isCoachOrAdmin(role))
-
-      const { data } = await supabase
-        .from('games')
-        .select('*')
-        .order('date', { ascending: false })
-
-      if (data) setGames(data)
+      if (!user) { router.push('/login'); return }
+      setEmail(user.email ?? undefined)
+      setRole(await getCurrentUserRole())
       setLoading(false)
     }
     load()
   }, [router])
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-  }
+  const handleSignOut = async () => { await supabase.auth.signOut(); router.push('/login') }
+  const coach = isCoachOrAdmin(role)
 
-  const handleDeleteGame = async (gameId: string) => {
-    const { error } = await supabase.from('games').delete().eq('id', gameId)
-    if (error) {
-      console.error('Delete failed:', error.message)
-      alert(`Delete failed: ${error.message}`)
-      return
-    }
-    setGames(prev => prev.filter(g => g.id !== gameId))
-    setConfirmDelete(null)
-  }
-
-  if (loading) return (
-    <div style={{
-      minHeight: '100vh', background: '#F8F8F6',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontFamily: 'DM Sans, sans-serif', color: '#4A4F5C',
-    }}>
-      Loading...
-    </div>
-  )
+  if (loading) return <div style={{ minHeight: '100vh', background: '#F8F8F6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'DM Sans, sans-serif', color: '#4A4F5C' }}>Lädt …</div>
 
   return (
     <div style={{ minHeight: '100vh', background: '#F8F8F6', fontFamily: 'DM Sans, sans-serif' }}>
-      <Topbar
-        role={canDelete ? 'coach' : 'player'}
-        email={user?.email}
-        onSignOut={handleSignOut}
-      />
-      <div style={{ padding: '20px', maxWidth: 900, margin: '0 auto' }}>
-        {/* Header */}
-        <div style={{
-          display: 'flex', alignItems: 'center',
-          justifyContent: 'space-between', marginBottom: 16,
-        }}>
-          <div>
-            <div style={{
-              fontFamily: 'Bebas Neue, sans-serif',
-              fontSize: 28, color: '#0f2972',
-              letterSpacing: '0.02em', lineHeight: 1,
-            }}>
-              Spiele
-            </div>
-            <div style={{ fontSize: 12, color: '#8A8F9E', marginTop: 2 }}>
-              {games.length} {games.length === 1 ? 'Spiel' : 'Spiele'} verfügbar
-            </div>
-          </div>
-          {canDelete && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                onClick={() => router.push('/sessions')}
-                style={{
-                  fontSize: 12, fontWeight: 600,
-                  padding: '7px 16px', borderRadius: 8,
-                  border: '1px solid #0f2972', background: '#fff',
-                  color: '#0f2972', cursor: 'pointer',
-                  fontFamily: 'DM Sans, sans-serif',
-                }}
-              >
-                Trainingseinheiten
+      <Topbar role={role} email={email} onSignOut={handleSignOut} />
+      <div style={{ padding: '28px 20px', maxWidth: 960, margin: '0 auto' }}>
+        <h1 style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 38, color: NAVY, letterSpacing: '0.02em', lineHeight: 1, margin: 0 }}>ASN Trainerportal</h1>
+        <p style={{ fontSize: 14, color: '#4A4F5C', margin: '6px 0 22px' }}>Alles für unsere Trainerinnen und Trainer an einem Ort.</p>
+        <div data-testid="portal-tiles" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+          {TILES.filter(t => coach || !t.coachOnly).map(t => (
+            <div key={t.id} data-testid={`tile-${t.id}`} style={{ background: '#fff', border: '1px solid #E4E6EE', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button onClick={() => router.push(t.href)} data-testid={`open-${t.id}`} style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                <span style={{ color: '#fff', background: NAVY, width: 56, height: 56, borderRadius: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{t.icon}</span>
+                <span style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 28, color: NAVY, letterSpacing: '0.03em', lineHeight: 1 }}>{t.title}</span>
+                <span style={{ fontSize: 13, color: '#4A4F5C', lineHeight: 1.45 }}>{t.text}</span>
               </button>
-              <button
-                onClick={() => router.push('/add-game')}
-                style={{
-                  fontSize: 12, fontWeight: 600,
-                  padding: '7px 16px', borderRadius: 8,
-                  border: 'none', background: '#0f2972',
-                  color: '#fff', cursor: 'pointer',
-                  fontFamily: 'DM Sans, sans-serif',
-                }}
-              >
-                + Spiel hinzufügen
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Games list */}
-        {games.length === 0 ? (
-          <div style={{
-            background: '#fff', border: '1px solid #E4E6EE',
-            borderRadius: 12, padding: '40px 20px',
-            textAlign: 'center', color: '#8A8F9E', fontSize: 14,
-          }}>
-            Noch keine Spiele hochgeladen.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {games.map(game => (
-              <div key={game.id}>
-                <div
-                  style={{
-                    background: '#fff', border: '1px solid #E4E6EE',
-                    borderRadius: confirmDelete === game.id ? '12px 12px 0 0' : 12,
-                    padding: '14px 18px', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                  onMouseEnter={e => {
-                    if (confirmDelete !== game.id)
-                      e.currentTarget.style.boxShadow = '0 4px 20px rgba(15,41,114,0.1)'
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.boxShadow = 'none'
-                  }}
-                >
-                  <div
-                    style={{ flex: 1 }}
-                    onClick={() => router.push(`/game/${game.id}`)}
-                  >
-                    <div style={{
-                      fontFamily: 'Bebas Neue, sans-serif',
-                      fontSize: 18, color: '#0f2972',
-                      letterSpacing: '0.02em', lineHeight: 1.1,
-                    }}>
-                      {game.title}
-                    </div>
-                    <div style={{ fontSize: 12, color: '#8A8F9E', marginTop: 3 }}>
-                      {new Date(game.date).toLocaleDateString('de-DE', {
-                        day: '2-digit', month: 'long', year: 'numeric',
-                      })}
-                      {game.duration_sec && (
-                        <> &nbsp;·&nbsp; {Math.floor(game.duration_sec / 60)} min</>
-                      )}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div
-                      onClick={() => router.push(`/game/${game.id}`)}
-                      style={{
-                        fontSize: 11, fontWeight: 600,
-                        color: '#0f2972', background: '#e8edf8',
-                        padding: '4px 12px', borderRadius: 99,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Ansehen →
-                    </div>
-                    {canDelete && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); router.push(`/game/${game.id}/edit`) }}
-                        style={{
-                          fontSize: 13, color: '#8A8F9E', background: 'none', border: 'none',
-                          cursor: 'pointer', padding: '4px 6px', lineHeight: 1,
-                        }}
-                        title="Spiel bearbeiten"
-                      >
-                        ✎
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setConfirmDelete(
-                            confirmDelete === game.id ? null : game.id
-                          )
-                        }}
-                        style={{
-                          fontSize: 14, color: '#8A8F9E',
-                          background: 'none', border: 'none',
-                          cursor: 'pointer', padding: '4px 6px',
-                          lineHeight: 1,
-                        }}
-                        title="Delete game"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
+              {t.links && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {t.links.map(l => <button key={l.href} data-testid={`link-${l.label.toLowerCase()}`} onClick={() => router.push(l.href)} style={{ fontSize: 12, fontWeight: 600, padding: '6px 12px', borderRadius: 99, border: '1.5px solid #E4E6EE', background: '#fff', color: NAVY, cursor: 'pointer', fontFamily: 'DM Sans, sans-serif' }}>{l.label}</button>)}
                 </div>
-
-                {/* Confirm delete panel */}
-                {confirmDelete === game.id && (
-                  <div style={{
-                    background: '#fef2f2',
-                    border: '1px solid #fca5a5',
-                    borderTop: 'none',
-                    borderRadius: '0 0 12px 12px',
-                    padding: '12px 18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}>
-                    <span style={{ fontSize: 13, color: '#991b1b' }}>
-                      Spiel und alle Annotationen löschen?
-                    </span>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        onClick={() => setConfirmDelete(null)}
-                        style={{
-                          fontSize: 12, fontWeight: 600,
-                          padding: '5px 14px', borderRadius: 6,
-                          border: '1px solid #fca5a5',
-                          background: '#fff', color: '#991b1b',
-                          cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
-                        }}
-                      >
-                        Abbrechen
-                      </button>
-                      <button
-                        onClick={() => handleDeleteGame(game.id)}
-                        style={{
-                          fontSize: 12, fontWeight: 600,
-                          padding: '5px 14px', borderRadius: 6,
-                          border: 'none', background: '#ef4444',
-                          color: '#fff', cursor: 'pointer',
-                          fontFamily: 'DM Sans, sans-serif',
-                        }}
-                      >
-                        Löschen
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

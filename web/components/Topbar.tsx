@@ -33,6 +33,7 @@ export default function Topbar({
       alignItems: 'center',
       justifyContent: 'space-between',
       padding: '8px 20px',
+      gap: 8,
       flexShrink: 0,
     }}>
       {/* Brand */}
@@ -47,7 +48,7 @@ export default function Topbar({
       >
         <Image
           src="/asn-logo.svg"
-          alt="ASN Pfeil Phönix"
+          alt="ASN Trainerportal"
           width={32}
           height={32}
           style={{ filter: 'brightness(0) invert(1)', flexShrink: 0 }}
@@ -60,7 +61,7 @@ export default function Topbar({
             letterSpacing: '0.05em',
             lineHeight: 1,
           }}>
-            ASN Pfeil Phönix
+            ASN Trainerportal
           </div>
           <div style={{
             fontSize: 9,
@@ -68,18 +69,23 @@ export default function Topbar({
             letterSpacing: '0.12em',
             textTransform: 'uppercase',
           }}>
-            Spielanalyse · Nürnberg
+            Pfeil Phönix · Nürnberg
           </div>
         </div>
       </div>
 
       {/* Right side */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {email && (
           <span style={{
             fontSize: 12,
             color: 'rgba(255,255,255,0.85)',
             fontWeight: 500,
+            minWidth: 0,
+            maxWidth: '34vw',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
           }}>
             {email}
           </span>

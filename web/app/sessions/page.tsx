@@ -98,7 +98,7 @@ export default function SessionsPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button onClick={() => router.push('/')} style={{ ...pill(false), borderRadius: 8 }}>← Spiele</button>
+            <button onClick={() => router.push('/')} style={{ ...pill(false), borderRadius: 8 }}>← Portal</button>
             {isCoach && <button data-testid="to-library" onClick={() => router.push('/library')} style={{ ...pill(false), borderRadius: 8 }}>Bibliothek</button>}
             {isCoach && (
               <button

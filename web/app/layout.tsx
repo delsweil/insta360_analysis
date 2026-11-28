@@ -30,8 +30,8 @@ const hand = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ASN Pfeil Phönix — Spielanalyse",
-  description: "Videoannotation und Spielanalyse für ASN Pfeil Phönix Nürnberg",
+  title: "ASN Trainerportal",
+  description: "Trainerportal von ASN Pfeil Phönix Nürnberg: Spielanalyse, Training und Ausbildung",
 };
 
 export default function RootLayout({
