@@ -6,6 +6,8 @@ import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin, type UserRole } from '@/lib/supabase'
 import Topbar from '@/components/Topbar'
+import FormEmbed from '@/components/FormEmbed'
+import FormPicker from '@/components/FormPicker'
 import { phaseColor } from '@/components/ConceptPicker'
 import { phaseById } from '@/lib/gameModel'
 import { CONCEPT_KIND_LABELS, conceptBySlug, type ConceptItem, type ConceptItemKind, type ConceptPage } from '@/lib/concepts'
@@ -29,6 +31,7 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [picking, setPicking] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
@@ -74,6 +77,7 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
     const { data, error: e } = await supabase.from('concept_items').insert({ concept_id: cid, position: items.length, kind }).select().single()
     if (e || !data) { fail(e?.message); return }
     setItems(l => [...l, data as ConceptItem])
+    if (kind === 'form') setPicking((data as ConceptItem).id)
   }
   async function moveItem(i: number, to: number) {
     const next = moveInList(items, i, to).map((x, k) => ({ ...x, position: k }))
@@ -105,6 +109,7 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
     const url = safeUrl(it.url)
     const embed = it.kind === 'video' ? youTubeEmbed(it.url) : null
     if (!admin && it.kind === 'video' && !embed) return null   // not uploaded yet
+    if (!admin && it.kind === 'form' && !it.url) return null
     return (
       <div key={it.id} data-testid="concept-item" data-kind={it.kind} style={{ background: '#fff', border: '1px solid #E4E6EE', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {admin && (
@@ -121,10 +126,17 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
         {admin ? (
           <>
             <input data-testid="item-title" style={{ ...field, fontWeight: 700, color: NAVY }} placeholder="Titel" value={it.title} onChange={e => patchItem(it.id, { title: e.target.value }, false)} onBlur={e => patchItem(it.id, { title: e.target.value })} />
-            {it.kind !== 'text' && <input data-testid="item-url" style={field} placeholder={it.kind === 'video' ? 'YouTube-Link (nach dem Hochladen)' : it.kind === 'image' ? 'Bildadresse, z. B. /spielmodell/bild.png' : it.kind === 'slides' ? 'PDF-Adresse, z. B. /ausbildung/folien.pdf' : 'Adresse'} value={it.url} onChange={e => patchItem(it.id, { url: e.target.value }, false)} onBlur={e => patchItem(it.id, { url: e.target.value.trim() })} />}
+            {it.kind !== 'text' && it.kind !== 'form' && <input data-testid="item-url" style={field} placeholder={it.kind === 'video' ? 'YouTube-Link (nach dem Hochladen)' : it.kind === 'image' ? 'Bildadresse, z. B. /spielmodell/bild.png' : it.kind === 'slides' ? 'PDF-Adresse, z. B. /ausbildung/folien.pdf' : 'Adresse'} value={it.url} onChange={e => patchItem(it.id, { url: e.target.value }, false)} onBlur={e => patchItem(it.id, { url: e.target.value.trim() })} />}
             {it.kind === 'video' && !it.url.trim() && <div style={{ fontSize: 12, color: '#92400e' }}>Noch kein Link: Trainerinnen und Trainer sehen dieses Video nicht.</div>}
             {it.kind === 'video' && it.url.trim() && !embed && <div style={{ fontSize: 12, color: '#991b1b' }}>Dieser Link wird nicht als YouTube-Video erkannt.</div>}
             <textarea data-testid="item-body" style={{ ...field, resize: 'vertical', lineHeight: 1.45 }} rows={it.kind === 'text' ? 6 : 2} placeholder={it.kind === 'text' ? 'Text' : 'Beschreibung (optional)'} value={it.body} onChange={e => patchItem(it.id, { body: e.target.value }, false)} onBlur={e => patchItem(it.id, { body: e.target.value })} />
+            {(it.kind === 'image' || it.kind === 'form') && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button data-testid="swap-form" onClick={() => setPicking(picking === it.id ? null : it.id)} style={btn()}>{it.kind === 'image' ? 'Durch Skizze / Animation ersetzen' : 'Andere Skizze / Animation wählen'}</button>
+                {it.kind === 'form' && <button data-testid="swap-image" onClick={() => patchItem(it.id, { kind: 'image', url: '' })} style={btn()}>Wieder ein Bild verwenden</button>}
+              </div>
+            )}
+            {picking === it.id && <FormPicker conceptId={cid} onCancel={() => setPicking(null)} onPick={f => { patchItem(it.id, { kind: 'form', url: f.id, title: it.title || f.title }); setPicking(null) }} />}
           </>
         ) : (
           it.title && <div style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 22, color: NAVY, letterSpacing: '0.02em', lineHeight: 1.1 }}>{it.title}</div>
@@ -138,6 +150,7 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
           // eslint-disable-next-line @next/next/no-img-element -- plain static files, sizes are unknown
           <img data-testid="concept-image" src={url} alt={it.title || it.body || 'Bild'} style={{ width: '100%', height: 'auto', borderRadius: 10, border: '1px solid #E4E6EE' }} />
         )}
+        {it.kind === 'form' && it.url && <FormEmbed key={it.url} formId={it.url} quiet={!admin} />}
         {it.kind === 'slides' && url && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <a data-testid="slides-open" href={url} target="_blank" rel="noopener noreferrer" style={btn(true)}>Folien öffnen</a>
@@ -192,7 +205,7 @@ export default function ConceptPageView({ params }: { params: Promise<{ slug: st
                 {admin && (
                   <div style={{ marginTop: 14, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span style={{ fontSize: 12, color: MUTED }}>Hinzufügen:</span>
-                    {(['text', 'image', 'video', 'slides', 'link'] as ConceptItemKind[]).map(k => <button key={k} data-testid={`add-${k}`} onClick={() => addItem(k)} style={btn(k === 'text')}>+ {CONCEPT_KIND_LABELS[k]}</button>)}
+                    {(['text', 'image', 'form', 'video', 'slides', 'link'] as ConceptItemKind[]).map(k => <button key={k} data-testid={`add-${k}`} onClick={() => addItem(k)} style={btn(k === 'text')}>+ {CONCEPT_KIND_LABELS[k]}</button>)}
                   </div>
                 )}
               </>

@@ -14,13 +14,17 @@ create table if not exists concept_items (
   id         uuid primary key default gen_random_uuid(),
   concept_id text not null references concept_pages (concept_id) on delete cascade,
   position   integer not null default 0,
-  kind       text not null default 'text' check (kind in ('text', 'image', 'video', 'slides', 'link')),
+  kind       text not null default 'text' check (kind in ('text', 'image', 'form', 'video', 'slides', 'link')),
   title      text not null default '',
   url        text not null default '',
   body       text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- falls die Tabelle schon aus einer früheren Version existiert: Art "form" (Skizze/Animation aus dem Editor) erlauben
+alter table concept_items drop constraint if exists concept_items_kind_check;
+alter table concept_items add constraint concept_items_kind_check check (kind in ('text', 'image', 'form', 'video', 'slides', 'link'));
+
 create index if not exists concept_items_idx on concept_items (concept_id, position);
 
 drop trigger if exists concept_pages_touch on concept_pages;

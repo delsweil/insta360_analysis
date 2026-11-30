@@ -9,6 +9,7 @@ import Topbar from '@/components/Topbar'
 import { phaseColor } from '@/components/ConceptPicker'
 import { PHASES, groupsOfPhase, phaseById, type PhaseId } from '@/lib/gameModel'
 import { conceptHref } from '@/lib/concepts'
+import ConceptMapImage from '@/components/ConceptMapImage'
 
 const NAVY = '#0f2972'
 const MUTED = '#8A8F9E'
@@ -80,7 +81,19 @@ export default function SpielmodellPage() {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
               {PHASES.map(p => <button key={p.id} data-testid={`phase-${p.id}`} onClick={() => setPhase(p.id)} style={{ fontSize: 13, fontWeight: 600, padding: '8px 14px', minHeight: 38, borderRadius: 99, cursor: 'pointer', fontFamily: 'DM Sans, sans-serif', border: `1.5px solid ${phaseColor(p.id)}`, background: phase === p.id ? phaseColor(p.id) : '#fff', color: phase === p.id ? '#fff' : phaseColor(p.id) }}>{p.name}</button>)}
             </div>
-            <div data-testid="map" style={{ borderRadius: 16, border: `2px solid ${col}33`, background: 'linear-gradient(180deg,#eef6ee,#e6f0e6)', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {phase === 'ballbesitz' && (
+              <>
+                <ConceptMapImage pages={pages} admin={admin} onOpen={id => router.push(conceptHref(id))} />
+                <div style={{ fontSize: 12, color: MUTED, margin: '8px 0 14px', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span>Tippe auf einen Text im Bild.</span>
+                  <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 99, background: '#3ddc84', marginRight: 5 }} />Seite vorhanden</span>
+                  {admin && <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 99, background: '#f5a623', marginRight: 5 }} />Entwurf</span>}
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: MUTED, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>Prinzipien (TRAUMTOR)</div>
+                <div data-testid="principles" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 6 }}>{(principles?.items ?? []).map(c => node(c.id, c.name, c.hint))}</div>
+              </>
+            )}
+            {phase !== 'ballbesitz' && <div data-testid="map" style={{ borderRadius: 16, border: `2px solid ${col}33`, background: 'linear-gradient(180deg,#eef6ee,#e6f0e6)', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
               {(ph.motto || ph.acronym) && <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
                 {ph.acronym && <span style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 26, color: col, letterSpacing: '0.06em' }}>{ph.acronym}</span>}
                 {ph.motto && <span style={{ fontSize: 13, color: '#4A4F5C' }}>{ph.motto}</span>}
@@ -99,7 +112,7 @@ export default function SpielmodellPage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
             <div style={{ fontSize: 12, color: MUTED, marginTop: 8 }}>Ausgegraute Konzepte haben noch keine Seite.{admin && ' Als Admin kannst du sie antippen und anlegen.'}</div>
           </>
         )}

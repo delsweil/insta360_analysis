@@ -1,10 +1,11 @@
 // Spielmodell-Seiten: pro Konzept eine Seite mit Erklärung, Bildern, Videos und Coaching Points.
 import { CONCEPTS, type Concept } from './gameModel.ts'
 
-export type ConceptItemKind = 'text' | 'image' | 'video' | 'slides' | 'link'
-export const CONCEPT_KIND_LABELS: Record<ConceptItemKind, string> = { text: 'Text', image: 'Bild', video: 'Video', slides: 'Folien', link: 'Link' }
+export type ConceptItemKind = 'text' | 'image' | 'form' | 'video' | 'slides' | 'link'
+export const CONCEPT_KIND_LABELS: Record<ConceptItemKind, string> = { text: 'Text', image: 'Bild', form: 'Skizze / Animation', video: 'Video', slides: 'Folien', link: 'Link' }
 
 export type ConceptPage = { concept_id: string; summary: string; published: boolean }
+// kind 'form': `url` holds the id of an exercise or game form from the training editor (shown as sketch, or as animation when it has several sketches).
 export type ConceptItem = { id: string; concept_id: string; position: number; kind: ConceptItemKind; title: string; url: string; body: string }
 
 const UMLAUT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
