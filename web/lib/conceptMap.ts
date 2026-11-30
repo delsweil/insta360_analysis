@@ -1,11 +1,12 @@
-// Klickbare Felder auf dem Bild "Konzepte: Im Ballbesitz" (public/spielmodell/map-ballbesitz.jpg, 1804 × 1020 Pixel).
+// Klickbare Felder auf den Bildern "Konzepte: Im Ballbesitz" / "Ohne Ball" (public/spielmodell/map-*.jpg).
 // Jedes Feld: Konzept-ID und Rechteck in Bildpixeln [x1, y1, x2, y2].
 
-export const MAP_BALLBESITZ = { src: '/spielmodell/map-ballbesitz.jpg', width: 1804, height: 1020 }
+import type { PhaseId } from './gameModel'
 
 export type Hotspot = { id: string; box: [number, number, number, number] }
+export type ConceptMap = { src: string; width: number; height: number; hotspots: Hotspot[] }
 
-export const HOTSPOTS_BALLBESITZ: Hotspot[] = [
+const HOTSPOTS_BALLBESITZ: Hotspot[] = [
   // Aufbau
   { id: 'bb-k-hoehe-avs', box: [478, 170, 602, 210] },
   { id: 'bb-k-diagonale', box: [298, 304, 418, 374] },
@@ -36,3 +37,35 @@ export const HOTSPOTS_BALLBESITZ: Hotspot[] = [
   { id: 'bb-p-zusammen', box: [80, 215, 150, 885] },     // „Als Einheit angreifen"
   { id: 'bb-p-taktisch', box: [1596, 295, 1752, 805] },  // „Auf Besitzverlust vorbereitet sein"
 ]
+
+const HOTSPOTS_OHNEBALL: Hotspot[] = [
+  // Tiefer Block
+  { id: 'ob-k-zentrum', box: [596, 176, 802, 208] },
+  { id: 'ob-k-rausschieben', box: [478, 278, 770, 344] },
+  { id: 'ob-k-fuessen', box: [264, 338, 440, 404] },
+  { id: 'ob-k-viele', box: [320, 518, 456, 622] },
+  { id: 'ob-k-keine-schuesse', box: [486, 380, 548, 760] },
+  { id: 'ob-k-flanken', box: [314, 830, 440, 900] },
+  { id: 'ob-k-aussen', box: [544, 842, 786, 878] },
+  // Mittel-Block
+  { id: 'ob-k-schieben', box: [796, 294, 1028, 396] },
+  { id: 'ob-k-abstaende', box: [704, 470, 810, 692] },
+  { id: 'ob-k-letzte-linie', box: [872, 398, 932, 712] },
+  { id: 'ob-k-deckung-balance', box: [946, 450, 1094, 518] },
+  { id: 'ob-k-gegenpressing', box: [938, 598, 1104, 666] },
+  // Hohes Pressing
+  { id: 'ob-k-risiko', box: [1184, 152, 1522, 188] },
+  { id: 'ob-k-pressing-team', box: [1210, 256, 1412, 292] },
+  { id: 'ob-k-blocken', box: [1113, 378, 1355, 410] },
+  { id: 'ob-k-pressing-faelle', box: [1140, 530, 1310, 564] },
+  { id: 'ob-k-ausloeser', box: [1124, 715, 1336, 749] },
+  { id: 'ob-k-deckungsschatten', box: [1404, 410, 1444, 696] },
+  { id: 'ob-k-tw-zumachen', box: [1490, 486, 1526, 638] },
+  { id: 'ob-k-ball-pressing', box: [1228, 810, 1426, 878] },
+  { id: 'ob-k-aussenlinie', box: [962, 890, 1278, 958] },
+]
+
+export const CONCEPT_MAPS: Partial<Record<PhaseId, ConceptMap>> = {
+  ballbesitz: { src: '/spielmodell/map-ballbesitz.jpg', width: 1804, height: 1020, hotspots: HOTSPOTS_BALLBESITZ },
+  ohneball: { src: '/spielmodell/map-ohneball.jpg', width: 1804, height: 1018, hotspots: HOTSPOTS_OHNEBALL },
+}

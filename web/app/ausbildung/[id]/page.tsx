@@ -6,6 +6,9 @@ import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin, type UserRole } from '@/lib/supabase'
 import Topbar from '@/components/Topbar'
+import ConceptMapEmbed from '@/components/ConceptMapEmbed'
+import { CONCEPT_MAPS } from '@/lib/conceptMap'
+import { phaseById, type PhaseId } from '@/lib/gameModel'
 import { ITEM_KIND_LABELS, isPdf, moveInList, safeUrl, sortByPosition, youTubeEmbed, type EduItem, type EduModule, type ItemKind } from '@/lib/education'
 
 const NAVY = '#0f2972'
@@ -56,7 +59,7 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
     fail(e?.message)
   }
   async function addItem(kind: ItemKind) {
-    const { data, error: e } = await supabase.from('education_items').insert({ module_id: id, position: items.length, kind }).select().single()
+    const { data, error: e } = await supabase.from('education_items').insert({ module_id: id, position: items.length, kind, ...(kind === 'map' ? { url: 'ballbesitz', title: 'Konzepte' } : {}) }).select().single()
     if (e || !data) { fail(e?.message); return }
     setItems(l => [...l, data as EduItem])
   }
@@ -103,7 +106,12 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
         {admin ? (
           <>
             <input data-testid="item-title" style={{ ...field, fontWeight: 700, color: NAVY }} placeholder="Titel" value={it.title} onChange={e => patchItem(it.id, { title: e.target.value }, false)} onBlur={e => patchItem(it.id, { title: e.target.value })} />
-            {it.kind !== 'text' && <input data-testid="item-url" style={field} placeholder={it.kind === 'video' ? 'YouTube-Link' : it.kind === 'slides' ? 'Adresse der Folien (PDF), z. B. /ausbildung/spielmodell.pdf' : 'Adresse'} value={it.url} onChange={e => patchItem(it.id, { url: e.target.value }, false)} onBlur={e => patchItem(it.id, { url: e.target.value.trim() })} />}
+            {it.kind === 'map' && (
+              <select data-testid="item-phase" style={field} value={it.url} onChange={e => patchItem(it.id, { url: e.target.value })}>
+                {(Object.keys(CONCEPT_MAPS) as PhaseId[]).map(ph => <option key={ph} value={ph}>{phaseById(ph).name}</option>)}
+              </select>
+            )}
+            {it.kind !== 'text' && it.kind !== 'map' && <input data-testid="item-url" style={field} placeholder={it.kind === 'video' ? 'YouTube-Link' : it.kind === 'slides' ? 'Adresse der Folien (PDF), z. B. /ausbildung/spielmodell.pdf' : 'Adresse'} value={it.url} onChange={e => patchItem(it.id, { url: e.target.value }, false)} onBlur={e => patchItem(it.id, { url: e.target.value.trim() })} />}
             {it.kind === 'video' && it.url.trim() && !embed && <div style={{ fontSize: 12, color: '#991b1b' }}>Dieser Link wird nicht als YouTube-Video erkannt.</div>}
             {it.kind !== 'video' && it.kind !== 'text' && it.url.trim() && !url && <div style={{ fontSize: 12, color: '#991b1b' }}>Nur Adressen mit https:// oder Pfade auf dieser Seite (/…) sind erlaubt.</div>}
             <textarea data-testid="item-body" style={{ ...field, resize: 'vertical', lineHeight: 1.45 }} rows={it.kind === 'text' ? 6 : 2} placeholder={it.kind === 'text' ? 'Text' : 'Beschreibung (optional)'} value={it.body} onChange={e => patchItem(it.id, { body: e.target.value }, false)} onBlur={e => patchItem(it.id, { body: e.target.value })} />
@@ -117,6 +125,7 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
             <iframe data-testid="video-frame" src={embed} title={it.title || 'Video'} loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
           </div>
         )}
+        {it.kind === 'map' && <ConceptMapEmbed key={it.url} phase={it.url} admin={admin} />}
         {it.kind === 'slides' && url && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <a data-testid="slides-open" href={url} target="_blank" rel="noopener noreferrer" style={btn(true)}>Folien öffnen</a>
@@ -170,7 +179,7 @@ export default function ModulePage({ params }: { params: Promise<{ id: string }>
             {admin && (
               <div style={{ marginTop: 14, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: MUTED }}>Hinzufügen:</span>
-                {(['video', 'slides', 'link', 'text'] as ItemKind[]).map(k => <button key={k} data-testid={`add-${k}`} onClick={() => addItem(k)} style={btn(k === 'video')}>+ {ITEM_KIND_LABELS[k]}</button>)}
+                {(['video', 'slides', 'link', 'text', 'map'] as ItemKind[]).map(k => <button key={k} data-testid={`add-${k}`} onClick={() => addItem(k)} style={btn(k === 'video')}>+ {ITEM_KIND_LABELS[k]}</button>)}
               </div>
             )}
             {admin && (

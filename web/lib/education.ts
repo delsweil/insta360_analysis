@@ -1,7 +1,8 @@
 // Ausbildung: modules with videos (YouTube), slides, links and text for coaches.
 
-export type ItemKind = 'video' | 'slides' | 'link' | 'text'
-export const ITEM_KIND_LABELS: Record<ItemKind, string> = { video: 'Video', slides: 'Folien', link: 'Link', text: 'Text' }
+// kind 'map': the clickable concept map of a game-model phase; `url` holds the phase id (ballbesitz, ohneball).
+export type ItemKind = 'video' | 'slides' | 'link' | 'text' | 'map'
+export const ITEM_KIND_LABELS: Record<ItemKind, string> = { video: 'Video', slides: 'Folien', link: 'Link', text: 'Text', map: 'Konzeptkarte' }
 
 export type EduModule = { id: string; title: string; summary: string; position: number; published: boolean; created_at?: string; updated_at?: string }
 export type EduItem = { id: string; module_id: string; position: number; kind: ItemKind; title: string; url: string; body: string; created_at?: string; updated_at?: string }
