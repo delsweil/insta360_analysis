@@ -29,6 +29,7 @@ const TILES: Tile[] = [
     id: 'ausbildung', title: 'Ausbildung', href: '/ausbildung', coachOnly: true,
     text: 'Videos und Material für Trainerinnen und Trainer, zum Beispiel zu unserem Spielmodell.',
     icon: icon(<><path d="M17 6L3 13L17 20L31 13Z" /><path d="M8 16V23C8 23 11 27 17 27C23 27 26 23 26 23V16" /></>),
+    links: [{ label: 'Module', href: '/ausbildung' }, { label: 'Spielmodell', href: '/spielmodell' }],
   },
 ]
 
