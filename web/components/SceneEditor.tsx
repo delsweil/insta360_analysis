@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import SceneCanvas, { equipGlyph, INK, POLE_COLORS, type Look } from './SceneCanvas'
 import {
-  TEAMS, TEAM_COLORS, TEAM_NAMES, EQUIP_KINDS, EQUIP_LABELS, LINE_LABELS, BG_LABELS, defaultBackground, clampFrameSize,
+  TEAMS, TEAM_COLORS, TEAM_NAMES, EQUIP_KINDS, EQUIP_LABELS, LINE_LABELS, PASS_KINDS, isPassKind, FEHLPASS_COLOR, BG_LABELS, defaultBackground, clampFrameSize,
   duplicateShapes, removeShapes, updateShape, moveShapes, settleBalls, nudgeStep, colorShapes, ringShapes, allRinged, scaleShapes, equipSize, symbolUnit, newId, hist, hPush, hUndo, hRedo,
   COLOR_CHOICES, fieldShape, canColor, canScale, scaleOf, rotateShapes, shapesInGrid, shapeBox, unionBox, gridSize, gridResized, gridSplits, addFieldCones, addConesForGrid, frameGrid, frameSplits, cloneShapes, MAX_SPLIT,
   type Scene, type SceneShape, type Tool, type Team, type EquipKind, type BackgroundType, type Pt, type Hist, type LineKind,
@@ -22,8 +22,9 @@ const TOOLS: { id: Tool; label: string; hint: string }[] = [
   { id: 'player', label: 'Spieler', hint: 'Tippen setzt einen Spieler, gedrückt halten und ziehen positioniert ihn.' },
   { id: 'ball', label: 'Ball', hint: 'Tippen setzt den Ball.' },
   { id: 'equip', label: 'Material', hint: 'Material unten wählen, dann tippen.' },
-  { id: 'pass', label: 'Pass', hint: 'Vom Start zum Ziel ziehen. Die Enden rasten an Spielern ein.' },
+  { id: 'pass', label: 'Pass', hint: 'Vom Start zum Ziel ziehen. Die Enden rasten an Spielern ein. Unten wählst du Pass, Rückpass oder Fehlpass.' },
   { id: 'return', label: 'Rückpass', hint: 'Vom Start zum Ziel ziehen. Die Enden rasten an Spielern ein.' },
+  { id: 'fehlpass', label: 'Fehlpass', hint: 'Vom Start zum Ziel ziehen: gestrichelter Pass mit Kreuz, der den Fehlpass zeigt. Die Enden rasten an Spielern ein.' },
   { id: 'move', label: 'Laufweg', hint: 'Vom Start zum Ziel ziehen. Die Enden rasten an Spielern ein.' },
   { id: 'dim', label: 'Maß', hint: 'Zwischen zwei Punkten ziehen. Die Länge in Metern steht automatisch dabei.' },
   { id: 'grid', label: 'Feld', hint: 'Ein Feld aufziehen. Die Größe in Metern steht automatisch dabei.' },
@@ -42,6 +43,7 @@ function ToolIcon({ id }: { id: Tool }) {
     case 'equip': return svg(<path d="M15 3L21 16H9Z" fill="#f59e0b" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />)
     case 'pass': return svg(<path d="M3 10H25M19 5L25 10L19 15" {...c} />)
     case 'return': return svg(<path d="M3 10H25M19 5L25 10L19 15" {...c} strokeDasharray="4 3" />)
+    case 'fehlpass': return svg(<g stroke={FEHLPASS_COLOR}><path d="M3 10H25M19 5L25 10L19 15" {...c} stroke={FEHLPASS_COLOR} strokeDasharray="4 3" /><path d="M11 6L17 14M17 6L11 14" {...c} stroke={FEHLPASS_COLOR} /></g>)
     case 'move': return svg(<path d="M3 10q3 -5 6 0t6 0t6 0M21 5L27 10L21 15" {...c} />)
     case 'dim': return svg(<path d="M4 10H26M4 5V15M26 5V15M8 7L4 10L8 13M22 7L26 10L22 13" {...c} strokeWidth="1.5" />)
     case 'grid': return svg(<rect x="4" y="3" width="22" height="14" {...c} strokeDasharray="5 3" />)
@@ -110,6 +112,7 @@ export default function SceneEditor({ scene, onChange, readOnly = false, placeab
   const [tool, setTool] = useState<Tool>('select')
   const [team, setTeam] = useState<Team>('a')
   const [equip, setEquip] = useState<EquipKind>('cone')
+  const [passKind, setPassKind] = useState<(typeof PASS_KINDS)[number]>('pass')
   const [poleColor, setPoleColor] = useState(POLE_COLORS[0])
   const look: Look = 'sketch' // steady lines; 'sketch' only selects the handwriting font for labels
   const [snap, setSnap] = useState(false)
@@ -297,12 +300,17 @@ export default function SceneEditor({ scene, onChange, readOnly = false, placeab
 
       {/* tools */}
       <div data-testid="toolbar" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 6 }}>
-        {TOOLS.map(t => (
-          <button key={t.id} data-testid={`tool-${t.id}`} onClick={() => { setTool(t.id); if (t.id !== 'select') setSelectedIds([]) }} style={btn(tool === t.id, { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 1, padding: '5px 9px', minWidth: 56 })}>
-            <ToolIcon id={t.id} />
-            <span style={{ fontSize: 10.5 }}>{t.label}</span>
-          </button>
-        ))}
+        {TOOLS.filter(t => !isPassKind(t.id) || t.id === 'pass').map(t => {
+          const isPass = t.id === 'pass'
+          const shown = isPass ? passKind : t.id        // the Pass button shows the variant picked last
+          const active = isPass ? isPassKind(tool) : tool === t.id
+          return (
+            <button key={t.id} data-testid={`tool-${t.id}`} aria-expanded={isPass ? active : undefined} onClick={() => { setTool(isPass ? passKind : t.id); if (t.id !== 'select') setSelectedIds([]) }} style={btn(active, { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 1, padding: '5px 9px', minWidth: 56 })}>
+              <ToolIcon id={shown} />
+              <span style={{ fontSize: 10.5 }}>{isPass ? LINE_LABELS[passKind] : t.label}{isPass ? ' ▾' : ''}</span>
+            </button>
+          )
+        })}
       </div>
 
       {/* options of the active tool */}
@@ -311,6 +319,15 @@ export default function SceneEditor({ scene, onChange, readOnly = false, placeab
           {TEAMS.map(t => (
             <button key={t} data-testid={`team-${t}`} onClick={() => setTeam(t)} style={btn(team === t, { display: 'inline-flex', alignItems: 'center', gap: 6 })}>
               <span style={{ width: 14, height: 14, borderRadius: 99, background: TEAM_COLORS[t], border: `2px solid ${INK}`, display: 'inline-block' }} />{TEAM_NAMES[t]}
+            </button>
+          ))}
+        </div>
+      )}
+      {isPassKind(tool) && (
+        <div data-testid="pass-kinds" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+          {PASS_KINDS.map(k => (
+            <button key={k} data-testid={`passkind-${k}`} onClick={() => { setPassKind(k); setTool(k) }} style={btn(tool === k, { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px' })}>
+              <ToolIcon id={k} /><span style={{ fontSize: 12 }}>{LINE_LABELS[k]}</span>
             </button>
           ))}
         </div>
@@ -388,7 +405,7 @@ export default function SceneEditor({ scene, onChange, readOnly = false, placeab
           )}
           {selected?.type === 'line' && (
             <>
-              {(['pass', 'return', 'move'] as LineKind[]).map(k => <button key={k} data-testid={`linekind-${k}`} onClick={() => patchSel({ kind: k } as Partial<SceneShape>)} style={btn(selected.kind === k)}>{LINE_LABELS[k]}</button>)}
+              {(['pass', 'return', 'fehlpass', 'move'] as LineKind[]).map(k => <button key={k} data-testid={`linekind-${k}`} onClick={() => patchSel({ kind: k } as Partial<SceneShape>)} style={btn(selected.kind === k)}>{LINE_LABELS[k]}</button>)}
               <button onClick={() => patchSel({ from: selected.to, to: selected.from, fromId: selected.toId, toId: selected.fromId, bend: -selected.bend } as Partial<SceneShape>)} style={btn(false)}>Richtung tauschen</button>
               {selected.bend !== 0 && <button onClick={() => patchSel({ bend: 0 } as Partial<SceneShape>)} style={btn(false)}>Gerade</button>}
             </>

@@ -76,7 +76,7 @@ type PosShape = Extract<SceneShape, { type: 'player' | 'ball' | 'equip' | 'text'
 /** The bend of the line the coach drew for this movement: a run line for a player, a pass or return line for the ball. 0 when there is none. */
 export function pathBend(a: Scene, s: PosShape, from: Pt, to: Pt): number {
   const u = symbolUnit(a.background)
-  const kinds = s.type === 'ball' ? ['pass', 'return'] : s.type === 'player' ? ['move'] : []
+  const kinds = s.type === 'ball' ? ['pass', 'return', 'fehlpass'] : s.type === 'player' ? ['move'] : []
   if (!kinds.length) return 0
   let best = 0, bd = Infinity
   for (const l of a.shapes) {

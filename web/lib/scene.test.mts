@@ -420,3 +420,12 @@ test('nudgeStep: coarse and fine, small and big field', async () => {
   assert.equal(S.nudgeStep(small, false), 1); assert.equal(S.nudgeStep(small, true), 0.2)
   assert.equal(S.nudgeStep(big, false), 2); assert.equal(S.nudgeStep(big, true), 0.5)
 })
+
+test('Fehlpass is a pass line of its own kind and part of the pass group', async () => {
+  const { makeShape, isPassKind, PASS_KINDS, LINE_LABELS } = await import('./scene.ts')
+  const s = makeShape('fehlpass', [3, 4], {})
+  assert.ok(s && s.type === 'line' && s.kind === 'fehlpass')
+  assert.deepEqual([...PASS_KINDS], ['pass', 'return', 'fehlpass'])
+  assert.ok(isPassKind('fehlpass') && isPassKind('return') && !isPassKind('move'))
+  assert.equal(LINE_LABELS.fehlpass, 'Fehlpass')
+})

@@ -102,3 +102,11 @@ test('printedScenes: animation-only sketches stay out, but never all of them', a
   assert.deepEqual(printedScenes([]), [])
   assert.deepEqual(printedScenes([mk('a', true), mk('b')]).map(s => s.id), ['a', 'b'])
 })
+
+test('a ball follows the bend of a Fehlpass line like any other pass', async () => {
+  const { pathBend } = await import('./anim.ts')
+  const bg = { type: 'free' as const, width_m: 20, height_m: 30 }
+  const ball = { id: 'b', type: 'ball' as const, pos: [2, 2] as [number, number] }
+  const scene = { background: bg, caption: '', shapes: [ball, { id: 'l', type: 'line' as const, kind: 'fehlpass' as const, from: [2, 2] as [number, number], to: [10, 12] as [number, number], bend: 0.4 }] }
+  assert.equal(pathBend(scene as never, ball as never, [2, 2], [10, 12]), 0.4)
+})

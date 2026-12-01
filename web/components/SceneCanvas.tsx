@@ -12,7 +12,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   TEAM_COLORS, equipSize, ballRadius, symbolUnit, viewBoxOf, drawOrder, dimText, frameSplits, gridSizeText, gridCellText, gridSplits, textHeight,
-  makeShape, isMeaningful, moveShapes, settleBalls, rotateShapes, gridCentre, gridCorners, updateShape, shapesInRect, shapeBox, unionBox, scaleOf, equipDims, playerRadius, isLight, hitTest, handleAt, handlesOf, handlePatch, lineEndTarget, snapPt, snapStep, clampPt,
+  makeShape, FEHLPASS_COLOR, isMeaningful, moveShapes, settleBalls, rotateShapes, gridCentre, gridCorners, updateShape, shapesInRect, shapeBox, unionBox, scaleOf, equipDims, playerRadius, isLight, hitTest, handleAt, handlesOf, handlePatch, lineEndTarget, snapPt, snapStep, clampPt,
   type Scene, type SceneShape, type SceneBackground, type Tool, type Team, type EquipKind, type Pt,
 } from '@/lib/scene'
 import { arrowHead, blobPath, boxPath, curvePoints, decimate, hashStr, polyPath, smoothPath, trimPolyline, wavy, wobble, dist } from '@/lib/sketch'
@@ -402,10 +402,13 @@ export default function SceneCanvas(props: Props) {
         else body = wobble(pts, seed, amp)
         const tip = body[body.length - 1]
         const from = body[Math.max(0, body.length - 1 - (s.kind === 'move' ? 6 : 3))]
+        const fail = s.kind === 'fehlpass'
+        const mid = body[Math.floor(body.length / 2)], xr = 7.5 * k
         return (
-          <g key={s.id} data-shape-id={s.id} data-type="line" data-kind={s.kind} fill="none" stroke={s.color ?? INK} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-            <path d={polyPath(body)} strokeDasharray={s.kind === 'return' ? `${11 * k} ${8 * k}` : undefined} />
+          <g key={s.id} data-shape-id={s.id} data-type="line" data-kind={s.kind} fill="none" stroke={s.color ?? (fail ? FEHLPASS_COLOR : INK)} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
+            <path d={polyPath(body)} strokeDasharray={s.kind === 'return' || fail ? `${11 * k} ${8 * k}` : undefined} />
             <path d={arrowHead(from, tip, head, seed, 0)} />
+            {fail && mid && <path data-testid="fehlpass-x" d={`M${mid[0] - xr} ${mid[1] - xr}L${mid[0] + xr} ${mid[1] + xr}M${mid[0] + xr} ${mid[1] - xr}L${mid[0] - xr} ${mid[1] + xr}`} strokeWidth={sw * 1.15} strokeDasharray="none" />}
           </g>
         )
       }

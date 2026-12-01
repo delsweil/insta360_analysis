@@ -27,8 +27,13 @@ export const GOAL_KINDS: EquipKind[] = ['minigoal', 'kleinfeldgoal', 'goal']
 export const GOAL_WIDTH_M = { minigoal: 1.2, kleinfeldgoal: 5, goal: 7.32 } as const
 export const GOAL_DEPTH_M = { minigoal: 0.8, kleinfeldgoal: 1.5, goal: 2 } as const
 
-export type LineKind = 'pass' | 'return' | 'move'
-export const LINE_LABELS: Record<LineKind, string> = { pass: 'Pass', return: 'Rückpass', move: 'Laufweg' }
+export type LineKind = 'pass' | 'return' | 'fehlpass' | 'move'
+export const LINE_LABELS: Record<LineKind, string> = { pass: 'Pass', return: 'Rückpass', fehlpass: 'Fehlpass', move: 'Laufweg' }
+/** The kinds of pass line: one "Pass" button in the editor offers all of them. */
+export const PASS_KINDS = ['pass', 'return', 'fehlpass'] as const satisfies readonly LineKind[]
+export const isPassKind = (k: string): k is (typeof PASS_KINDS)[number] => (PASS_KINDS as readonly string[]).includes(k)
+/** A failed pass is drawn in this colour unless the coach picks another. */
+export const FEHLPASS_COLOR = '#b5382a'
 
 export type Animated = { t0?: number; t1?: number; kf?: { t: number; v: unknown }[] }
 
@@ -47,7 +52,7 @@ export type ShapeType = SceneShape['type']
 
 export interface Scene { background: SceneBackground; shapes: SceneShape[]; caption: string }
 
-export type Tool = 'select' | 'player' | 'ball' | 'equip' | 'pass' | 'return' | 'move' | 'dim' | 'grid' | 'pen' | 'text'
+export type Tool = 'select' | 'player' | 'ball' | 'equip' | 'pass' | 'return' | 'fehlpass' | 'move' | 'dim' | 'grid' | 'pen' | 'text'
 
 // ── Frame ──────────────────────────────────────────────────────
 
@@ -297,7 +302,7 @@ export function makeShape(tool: Tool, p: Pt, opts: { team?: Team; equip?: EquipK
     case 'player': return { id, type: 'player', pos: p, team: opts.team ?? 'a' }
     case 'ball': return { id, type: 'ball', pos: p }
     case 'equip': return { id, type: 'equip', kind: opts.equip ?? 'cone', pos: p, angle: 0, ...(opts.color ? { color: opts.color } : {}) }
-    case 'pass': case 'return': case 'move': return { id, type: 'line', kind: tool, from: p, to: p, bend: 0 }
+    case 'pass': case 'return': case 'fehlpass': case 'move': return { id, type: 'line', kind: tool, from: p, to: p, bend: 0 }
     case 'dim': return { id, type: 'dim', a: p, b: p }
     case 'grid': return { id, type: 'grid', a: p, b: p, showSize: true }
     case 'pen': return { id, type: 'pen', points: [p], color: '#1b2a6b' }
