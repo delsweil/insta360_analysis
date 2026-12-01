@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin } from '@/lib/supabase'
 import Topbar from '@/components/Topbar'
+import ShareLink from '@/components/ShareLink'
 import SceneEditor, { SizeInput } from '@/components/SceneEditor'
 import SceneAnimator from '@/components/SceneAnimator'
 import { DEFAULT_HOLD_S, DEFAULT_MOVE_S, MIN_S, MAX_S, holdOf, moveOf, type Step } from '@/lib/anim'
@@ -226,9 +227,12 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
             ← {session?.title ?? 'Einheit'}
           </button>
           {form && (
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {(owner || admin) && <ShareLink kind="form" targetId={form.id} />}
             <button data-testid="pdf-form" onClick={() => window.open(`/sessions/${sessionId}/print?form=${form.id}`, '_blank')} style={{ fontSize: 12, fontWeight: 600, color: NAVY, background: '#fff', border: '1.5px solid #E4E6EE', borderRadius: 8, cursor: 'pointer', padding: '7px 12px', fontFamily: 'DM Sans, sans-serif' }}>
               PDF dieser Form
             </button>
+            </span>
           )}
         </div>
 

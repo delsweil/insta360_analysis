@@ -4,8 +4,9 @@ export const dynamic = 'force-dynamic'
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { supabase, getCurrentUserRole, isCoachOrAdmin } from '@/lib/supabase'
+import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin } from '@/lib/supabase'
 import Topbar from '@/components/Topbar'
+import ShareLink from '@/components/ShareLink'
 import SceneCanvas from '@/components/SceneCanvas'
 import SceneEditor from '@/components/SceneEditor'
 import ConceptPicker, { ConceptChips } from '@/components/ConceptPicker'
@@ -191,6 +192,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                   {copied ? 'Link kopiert' : 'Link kopieren'}
                 </button>
               )}
+              {(mine || isAdmin(role)) && <ShareLink kind="session" targetId={session.id} />}
               <button data-testid="pdf-session" onClick={() => window.open(`/sessions/${session.id}/print`, '_blank')} style={{ fontSize: 12, fontWeight: 600, color: NAVY, background: '#fff', border: '1.5px solid #E4E6EE', borderRadius: 8, cursor: 'pointer', padding: '7px 12px', fontFamily: 'DM Sans, sans-serif' }}>
                 PDF der Einheit
               </button>
