@@ -10,6 +10,6 @@ test('tokens are long, address-safe and different every time', () => {
   assert.equal(newToken(new Uint8Array(18).fill(255)), '_'.repeat(24))
 })
 test('only well-formed tokens are accepted', () => {
-  assert.ok(!isToken('short') && !isToken('has space has space has') && !isToken('a'.repeat(65)) && !isToken("x'; drop table share_links; --"))
+  assert.ok(!isToken('short') && !isToken('has space has space has') && !isToken('a'.repeat(65)) && !isToken("x'; drop table view_links; --"))
 })
 test('share address', () => { assert.equal(shareUrl('https://a.example/', 'abc'), 'https://a.example/v/abc') })

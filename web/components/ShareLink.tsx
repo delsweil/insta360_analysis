@@ -19,17 +19,17 @@ export default function ShareLink({ kind, targetId }: { kind: ShareKind; targetI
 
   useEffect(() => {
     if (!open || token !== undefined) return
-    supabase.from('share_links').select('token').eq('kind', kind).eq('target_id', targetId).maybeSingle()
+    supabase.from('view_links').select('token').eq('kind', kind).eq('target_id', targetId).maybeSingle()
       .then(({ data, error: e }) => { if (e) setError(e.message); setToken((data as { token: string } | null)?.token ?? null) })
   }, [open, token, kind, targetId])
 
   async function create() {
     setBusy(true); setError('')
     const t = newToken()
-    const { error: e } = await supabase.from('share_links').insert({ token: t, kind, target_id: targetId })
+    const { error: e } = await supabase.from('view_links').insert({ token: t, kind, target_id: targetId })
     if (e) {
       // another tab may have made the link in the meantime
-      const { data } = await supabase.from('share_links').select('token').eq('kind', kind).eq('target_id', targetId).maybeSingle()
+      const { data } = await supabase.from('view_links').select('token').eq('kind', kind).eq('target_id', targetId).maybeSingle()
       if (data) setToken((data as { token: string }).token); else setError(e.message)
     } else setToken(t)
     setBusy(false)
@@ -37,7 +37,7 @@ export default function ShareLink({ kind, targetId }: { kind: ShareKind; targetI
   async function revoke() {
     if (!token) return
     setBusy(true)
-    const { error: e } = await supabase.from('share_links').delete().eq('token', token)
+    const { error: e } = await supabase.from('view_links').delete().eq('token', token)
     if (e) setError(e.message); else { setToken(null); setConfirm(false) }
     setBusy(false)
   }

@@ -1,6 +1,6 @@
 'use client'
 
-// Read-only view of a session or a form for people without an account, reached through a secret link (see supabase/share_links.sql).
+// Read-only view of a session or a form for people without an account, reached through a secret link (see supabase/view_links.sql).
 
 export const dynamic = 'force-dynamic'
 
@@ -67,7 +67,7 @@ export default function SharedView({ params }: { params: Promise<{ token: string
   useEffect(() => {
     let alive = true
     if (!isToken(token)) { setData(null); return }
-    supabase.rpc('shared_content', { p_token: token }).then(({ data: d, error }) => { if (alive) setData(error ? null : (d as Shared | null)) })
+    supabase.rpc('shared_training_content', { p_token: token }).then(({ data: d, error }) => { if (alive) setData(error ? null : (d as Shared | null)) })
     return () => { alive = false }
   }, [token])
 
