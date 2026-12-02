@@ -1,5 +1,6 @@
 // Videos an Übungen: Adresse erkennen, Markierungen (Zeichnung + Text zu einem Zeitpunkt) auswählen.
 import type { Shape } from '@/components/AnnotationCanvas'
+import { isAnimated, resolveAll, spanEnd } from './annoAnim.ts'
 
 export type VideoSource =
   | { kind: 'youtube'; id: string; embed: string; start: number }
@@ -78,4 +79,40 @@ export function mmss(sec: number): string {
 
 export function copyOfVideo(src: FormVideoRow, formId: string): Record<string, unknown> {
   return { form_id: formId, position: src.position, url: src.url, title: src.title, notes: src.notes }
+}
+
+const GAME_PATH = /\/game\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i
+
+/** Spiel-Nummer aus einer Adresse wie https://…/game/<id> (auch mit ?share=…), sonst null. */
+export function gameIdFromUrl(input: string): string | null {
+  const raw = input.trim()
+  if (!raw || /\s/.test(raw)) return null
+  let u: URL
+  try { u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`) } catch { return null }
+  return GAME_PATH.exec(u.pathname)?.[1]?.toLowerCase() ?? null
+}
+
+export type GameAnnotation = {
+  id: string; timestamp_sec: number; annotation_end_sec?: number | null; note?: string | null; label?: string | null; shapes?: Shape[] | null
+}
+
+const ANIM_KEYS = ['kf', 't0', 't1', 'draw']
+
+/** Eine Zeichnung aus dem Spiel als ruhendes Bild: Animationen auf den Endzustand gesetzt, Animationsfelder entfernt. */
+export function flattenShapes(shapes: Shape[]): Shape[] {
+  const live = isAnimated(shapes) ? resolveAll(shapes, spanEnd(shapes)).map(r => r.s) : shapes
+  return live.map(s => { const c = { ...s } as unknown as Record<string, unknown>; for (const k of ANIM_KEYS) delete c[k]; return c as unknown as Shape })
+}
+
+/** Annotationen eines Spiels → Markierungen. Ohne Zeichnung und ohne Text wird nichts übernommen. */
+export function notesFromAnnotations(anns: GameAnnotation[]): VideoNote[] {
+  const out: VideoNote[] = []
+  for (const a of anns) {
+    const shapes = flattenShapes(a.shapes ?? [])
+    const text = (a.note ?? '').trim()
+    if (shapes.length === 0 && !text) continue
+    const t = Math.round(a.timestamp_sec * 10) / 10
+    out.push({ id: `g-${a.id}`, t, end: Math.max(a.annotation_end_sec ?? a.timestamp_sec + 1.5, t + 3), shapes, text, pause: true })
+  }
+  return out.sort((x, y) => x.t - y.t)
 }

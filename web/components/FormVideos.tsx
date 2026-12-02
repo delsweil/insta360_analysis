@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import AnnotationCanvas, { type NPoint, type Shape, type Tool } from './AnnotationCanvas'
 import DrawTools from './DrawTools'
-import { activeNotes, mmss, parseVideoUrl, pauseTarget, type FormVideoRow, type VideoNote, type VideoSource } from '@/lib/video'
+import { activeNotes, gameIdFromUrl, mmss, notesFromAnnotations, parseVideoUrl, pauseTarget, type FormVideoRow, type GameAnnotation, type VideoNote, type VideoSource } from '@/lib/video'
 
 const NAVY = '#0f2972'
 const MUTED = '#6b7080'
@@ -178,6 +178,7 @@ export default function FormVideos({ formId, editable, initial }: { formId: stri
   const [url, setUrl] = useState('')
   const [err, setErr] = useState('')
   const readonly = initial !== undefined
+  const [game, setGame] = useState<{ id: string; title: string; video_url: string; anns: GameAnnotation[]; picked: Set<string> } | null>(null)
 
   useEffect(() => {
     if (readonly) return
@@ -188,8 +189,28 @@ export default function FormVideos({ formId, editable, initial }: { formId: stri
     return () => { alive = false }
   }, [formId, readonly])
 
+  async function loadGame(gid: string) {
+    const { data: g } = await supabase.from('games').select('id,title,video_url').eq('id', gid).maybeSingle()
+    if (!g) { setErr('Dieses Spiel gibt es nicht, oder du darfst es nicht ansehen.'); return }
+    if (!parseVideoUrl((g as { video_url: string }).video_url)) { setErr('Das Video dieses Spiels lässt sich hier nicht einbinden.'); return }
+    const { data: a } = await supabase.from('annotations').select('id,timestamp_sec,annotation_end_sec,note,label,shapes').eq('game_id', gid)
+    const anns = ((a ?? []) as GameAnnotation[]).filter(x => notesFromAnnotations([x]).length > 0).sort((x, y) => x.timestamp_sec - y.timestamp_sec)
+    const gg = g as { id: string; title: string; video_url: string }
+    setGame({ ...gg, anns, picked: new Set(anns.map(x => x.id)) })
+  }
+  async function importGame() {
+    if (!game) return
+    setErr('')
+    const notes = notesFromAnnotations(game.anns.filter(x => game.picked.has(x.id)))
+    const position = rows.reduce((m, r) => Math.max(m, r.position), -1) + 1
+    const { data, error } = await supabase.from('form_videos').insert({ form_id: formId, position, url: game.video_url, title: game.title, notes }).select().single()
+    if (error || !data) { setErr(error?.message ?? 'Konnte nicht gespeichert werden.'); return }
+    setRows(l => [...l, data as FormVideoRow]); setGame(null); setUrl('')
+  }
   async function add() {
     setErr('')
+    const gid = gameIdFromUrl(url)
+    if (gid) { await loadGame(gid); return }
     if (!parseVideoUrl(url)) { setErr('Das ist keine gültige Adresse.'); return }
     const position = rows.reduce((m, r) => Math.max(m, r.position), -1) + 1
     const { data, error } = await supabase.from('form_videos').insert({ form_id: formId, position, url: url.trim(), title: '', notes: [] }).select().single()
@@ -213,10 +234,36 @@ export default function FormVideos({ formId, editable, initial }: { formId: stri
       {editable && !readonly && (
         <div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <input data-testid="video-add-url" style={{ ...input, flex: 1 }} placeholder="Link einfügen: YouTube oder Videodatei" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} />
+            <input data-testid="video-add-url" style={{ ...input, flex: 1 }} placeholder="Link einfügen: YouTube, Videodatei oder Spiel aus dem Portal" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} />
             <button data-testid="video-add" style={btn} onClick={add}>Video hinzufügen</button>
           </div>
           {err && <div style={{ fontSize: 12, color: '#b91c1c', marginTop: 4 }}>{err}</div>}
+          {game && (
+            <div data-testid="game-import" style={{ marginTop: 8, border: '1px solid #E4E6EE', borderRadius: 10, padding: 10, background: '#f7f8fc' }}>
+              <div style={{ fontWeight: 700, color: NAVY, fontSize: 13 }}>{game.title}</div>
+              {game.anns.length === 0
+                ? <div style={{ fontSize: 12.5, color: MUTED, margin: '4px 0' }}>Dieses Spiel hat noch keine Markierungen. Das Video wird ohne Markierungen eingefügt.</div>
+                : (
+                  <>
+                    <div style={{ fontSize: 12.5, color: MUTED, margin: '4px 0' }}>Welche Markierungen sollen übernommen werden? Sie werden kopiert, Animationen erscheinen als ruhendes Bild.</div>
+                    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      {game.anns.map(a => (
+                        <li key={a.id}>
+                          <label data-testid="game-ann" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+                            <input type="checkbox" checked={game.picked.has(a.id)} onChange={e => setGame(g => { if (!g) return g; const n = new Set(g.picked); if (e.target.checked) n.add(a.id); else n.delete(a.id); return { ...g, picked: n } })} />
+                            <b>{mmss(a.timestamp_sec)}</b><span style={{ color: '#33384a' }}>{(a.note ?? '').trim() || ((a.shapes ?? []).length ? 'Zeichnung' : '')}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                <button data-testid="game-import-go" style={{ ...btn, background: NAVY, color: '#fff', borderColor: NAVY }} onClick={importGame}>Übernehmen</button>
+                <button data-testid="game-import-cancel" style={btn} onClick={() => setGame(null)}>Abbrechen</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {!editable && !readonly && rows.length === 0 && <div style={{ fontSize: 13, color: MUTED }}>Kein Video.</div>}

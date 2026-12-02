@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseVideoUrl, activeNotes, pauseTarget, mmss, copyOfVideo, canAnnotate, type VideoNote } from './video.ts'
+import { parseVideoUrl, activeNotes, pauseTarget, mmss, copyOfVideo, canAnnotate, gameIdFromUrl, notesFromAnnotations, flattenShapes, type VideoNote } from './video.ts'
 
 test('YouTube-Adressen', () => {
   for (const u of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'youtu.be/dQw4w9WgXcQ', 'https://m.youtube.com/shorts/dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ?x=1']) {
@@ -39,4 +39,27 @@ test('Zeit & Kopie', () => {
   assert.equal(mmss(65.9), '1:05')
   const c = copyOfVideo({ id: 'v', form_id: 'f', position: 2, url: 'u', title: 't', notes: [] }, 'g')
   assert.deepEqual(c, { form_id: 'g', position: 2, url: 'u', title: 't', notes: [] })
+})
+
+test('Spiel-Adresse', () => {
+  const id = '5bfe1ece-feee-4e02-8345-c5697176c631'
+  assert.equal(gameIdFromUrl(`https://insta360-analysis.vercel.app/game/${id}`), id)
+  assert.equal(gameIdFromUrl(`insta360-analysis.vercel.app/game/${id}?share=abc`), id)
+  assert.equal(gameIdFromUrl('https://youtu.be/dQw4w9WgXcQ'), null)
+  assert.equal(gameIdFromUrl('https://x.de/game/kurz'), null)
+})
+test('Annotationen werden zu Markierungen', () => {
+  const zone = { id: 'z', type: 'zone', points: [[0, 0], [1, 0], [1, 1]], color: '#fff', opacity: 0.3, dash: 'solid' }
+  const hl = { id: 'h', type: 'highlight', pos: [0.5, 0.5], radiusX: .1, radiusY: .1, style: 'circle', color: '#ff0', opacity: 1, dash: 'solid', kf: [{ t: 0, v: { pos: [0.1, 0.1] } }, { t: 2, v: { pos: [0.8, 0.8] } }], t0: 0.5 }
+  const notes = notesFromAnnotations([
+    { id: 'b', timestamp_sec: 30.04, annotation_end_sec: 31, note: ' Weit ', shapes: [] },
+    { id: 'a', timestamp_sec: 10, shapes: [zone, hl] as never },
+    { id: 'c', timestamp_sec: 50, note: '', shapes: [] }, // leer: weg
+  ])
+  assert.deepEqual(notes.map(n => n.id), ['g-a', 'g-b'])
+  assert.equal(notes[0].end, 13) // mindestens 3 s
+  assert.equal(notes[1].text, 'Weit'); assert.equal(notes[1].t, 30)
+  const h = notes[0].shapes.find(s => s.type === 'highlight') as unknown as Record<string, unknown>
+  assert.deepEqual(h.pos, [0.8, 0.8]); assert.equal('kf' in h, false); assert.equal('t0' in h, false)
+  assert.equal(flattenShapes([zone as never]).length, 1)
 })
