@@ -9,6 +9,9 @@ import Topbar from '@/components/Topbar'
 import ShareLink from '@/components/ShareLink'
 import SceneEditor, { SizeInput } from '@/components/SceneEditor'
 import SceneAnimator from '@/components/SceneAnimator'
+import FormVideos from '@/components/FormVideos'
+import type { FormVideoRow } from '@/lib/video'
+import { copyOfVideo } from '@/lib/video'
 import { DEFAULT_HOLD_S, DEFAULT_MOVE_S, MIN_S, MAX_S, holdOf, moveOf, type Step } from '@/lib/anim'
 import SceneCanvas from '@/components/SceneCanvas'
 import ConceptPicker from '@/components/ConceptPicker'
@@ -202,6 +205,8 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
     const { data: nf, error } = await supabase.from('session_forms').insert({ ...copyOfForm(form, sessionId, pos), title: `${form.title} (neue Version)` }).select().single()
     if (error || !nf) { setSave('error'); setSaveMsg(error?.message ?? 'Konnte nicht angelegt werden.'); return }
     for (const sc of scenes) await supabase.from('form_scenes').insert(copyOfScene(sc, (nf as SessionForm).id))
+    const { data: vids } = await supabase.from('form_videos').select('*').eq('form_id', form.id)
+    for (const v of (vids ?? []) as FormVideoRow[]) await supabase.from('form_videos').insert(copyOfVideo(v, (nf as SessionForm).id))
     router.push(`/sessions/${sessionId}/forms/${(nf as SessionForm).id}`)
   }
 
@@ -405,6 +410,12 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
                   <SceneAnimator steps={steps} />
                 </>
               )}
+            </div>
+
+            {/* video */}
+            <div data-testid="video-card" style={{ marginTop: 14, background: '#fff', border: '1px solid #E4E6EE', borderRadius: 12, padding: 14 }}>
+              <div style={{ ...label, marginBottom: 8 }}>Video</div>
+              <FormVideos formId={fid} editable={mine} />
             </div>
 
             {/* sections */}

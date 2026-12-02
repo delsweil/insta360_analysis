@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic'
 
+import { copyOfVideo, type FormVideoRow } from '@/lib/video'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin } from '@/lib/supabase'
@@ -83,6 +84,8 @@ export default function LibraryPage() {
       const { error: e2 } = await supabase.from('form_scenes').insert(copyOfScene(row, (nf as SessionForm).id))
       if (e2) { setError(e2.message); break }
     }
+    const { data: vids } = await supabase.from('form_videos').select('*').eq('form_id', f.id)
+    for (const v of (vids ?? []) as FormVideoRow[]) await supabase.from('form_videos').insert(copyOfVideo(v, (nf as SessionForm).id))
     setBusy(null); setDone({ title: f.title, sessionId: target })
   }
 

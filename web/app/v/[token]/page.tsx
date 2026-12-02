@@ -11,13 +11,15 @@ import SceneCanvas from '@/components/SceneCanvas'
 import SceneAnimator from '@/components/SceneAnimator'
 import { ConceptChips } from '@/components/ConceptPicker'
 import { printedScenes, type Step } from '@/lib/anim'
+import FormVideos from '@/components/FormVideos'
+import type { FormVideoRow } from '@/lib/video'
 import { isToken } from '@/lib/share'
 import { FORM_KIND_LABELS, sceneOf, totalMinutes, type FormSceneRow, type SessionForm, type TrainingSession } from '@/lib/sessions'
 
 const NAVY = '#0f2972'
 const MUTED = '#6b7080'
 
-type Shared = { kind: 'session' | 'form'; session: TrainingSession | null; forms: SessionForm[]; scenes: FormSceneRow[] }
+type Shared = { kind: 'session' | 'form'; session: TrainingSession | null; forms: SessionForm[]; scenes: FormSceneRow[]; videos?: FormVideoRow[] }
 
 function dateDe(d: string | null): string {
   if (!d) return ''
@@ -25,7 +27,7 @@ function dateDe(d: string | null): string {
   return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-function FormView({ f, scenes, index, total }: { f: SessionForm; scenes: FormSceneRow[]; index?: number; total?: number }) {
+function FormView({ f, scenes, videos = [], index, total }: { f: SessionForm; scenes: FormSceneRow[]; videos?: FormVideoRow[]; index?: number; total?: number }) {
   const shown = printedScenes(scenes)
   const steps = useMemo<Step[]>(() => scenes.map(r => ({ scene: sceneOf(r), timing: r.timing })), [scenes])
   const meta = [f.duration_min ? `${f.duration_min} Min.` : '', f.players?.trim()].filter(Boolean).join('  ·  ')
@@ -50,6 +52,7 @@ function FormView({ f, scenes, index, total }: { f: SessionForm; scenes: FormSce
           ))}
         </div>
       )}
+      {videos.length > 0 && <FormVideos formId={f.id} editable={false} initial={videos} />}
       {sections.map(s => (
         <div key={s.id}>
           {s.title.trim() && <h3 style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: NAVY, margin: '0 0 2px' }}>{s.title}</h3>}
@@ -70,6 +73,12 @@ export default function SharedView({ params }: { params: Promise<{ token: string
     supabase.rpc('shared_training_content', { p_token: token }).then(({ data: d, error }) => { if (alive) setData(error ? null : (d as Shared | null)) })
     return () => { alive = false }
   }, [token])
+
+  const videosBy = useMemo(() => {
+    const m: Record<string, FormVideoRow[]> = {}
+    for (const r of [...(data?.videos ?? [])].sort((a, b) => a.position - b.position)) (m[r.form_id] ??= []).push(r)
+    return m
+  }, [data])
 
   const byForm = useMemo(() => {
     const m: Record<string, FormSceneRow[]> = {}
@@ -114,7 +123,7 @@ export default function SharedView({ params }: { params: Promise<{ token: string
                 )}
               </div>
             )}
-            {forms.map((f, i) => <FormView key={f.id} f={f} scenes={byForm[f.id] ?? []} index={s ? i + 1 : undefined} total={s ? forms.length : undefined} />)}
+            {forms.map((f, i) => <FormView key={f.id} f={f} scenes={byForm[f.id] ?? []} videos={videosBy[f.id] ?? []} index={s ? i + 1 : undefined} total={s ? forms.length : undefined} />)}
             <div style={{ fontSize: 12, color: MUTED, textAlign: 'center', padding: '6px 0 20px' }}>Nur Ansicht · ASN Pfeil Phönix Nürnberg</div>
           </>
         )}

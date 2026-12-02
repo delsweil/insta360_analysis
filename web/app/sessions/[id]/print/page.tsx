@@ -5,6 +5,7 @@
 
 export const dynamic = 'force-dynamic'
 
+import type { FormVideoRow } from '@/lib/video'
 import React, { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin } from '@/lib/supabase'
@@ -23,7 +24,7 @@ function dateDe(d: string | null): string {
   return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-function FormBlock({ f, scenes: allScenes, index, total, sessionTitle }: { f: SessionForm; scenes: FormSceneRow[]; index?: number; total?: number; sessionTitle?: string }) {
+function FormBlock({ f, scenes: allScenes, videos = [], index, total, sessionTitle }: { f: SessionForm; scenes: FormSceneRow[]; videos?: FormVideoRow[]; index?: number; total?: number; sessionTitle?: string }) {
   // sketches kept only for the animation stay out of the PDF
   const scenes = printedScenes(allScenes)
   const meta = [f.duration_min ? `${f.duration_min} Min.` : '', f.players?.trim()].filter(Boolean).join('  ·  ')
@@ -54,6 +55,11 @@ function FormBlock({ f, scenes: allScenes, index, total, sessionTitle }: { f: Se
         </div>
       )}
 
+      {videos.length > 0 && (
+        <div data-testid="print-videos" style={{ fontSize: 12, color: '#33384a', marginTop: 3 }}>
+          {videos.map(v => <div key={v.id}><b style={{ color: NAVY }}>Video{v.title.trim() ? `: ${v.title}` : ''}</b> · {v.url}{(v.notes ?? []).length > 0 ? ` (${v.notes.length} Markierungen)` : ''}</div>)}
+        </div>
+      )}
       {sections.length > 0 && (
         <div className="sections">
           {sections.map(s => (
@@ -75,6 +81,7 @@ function PrintInner({ id }: { id: string }) {
   const [session, setSession] = useState<TrainingSession | null>(null)
   const [forms, setForms] = useState<SessionForm[]>([])
   const [scenes, setScenes] = useState<Record<string, FormSceneRow[]>>({})
+  const [videos, setVideos] = useState<Record<string, FormVideoRow[]>>({})
 
   useEffect(() => {
     async function load() {
@@ -92,6 +99,12 @@ function PrintInner({ id }: { id: string }) {
         const { data: sc } = await supabase.from('form_scenes').select('*').in('form_id', list.map(f => f.id))
         for (const r of ((sc ?? []) as FormSceneRow[]).sort((a, b) => a.position - b.position)) (by[r.form_id] ??= []).push(r)
       }
+      const vby: Record<string, FormVideoRow[]> = {}
+      if (list.length) {
+        const { data: vv } = await supabase.from('form_videos').select('*').in('form_id', list.map(f => f.id))
+        for (const r of ((vv ?? []) as FormVideoRow[]).sort((a, b) => a.position - b.position)) (vby[r.form_id] ??= []).push(r)
+      }
+      setVideos(vby)
       if (only && !list.length) { setState('missing'); return }
       setSession(s as TrainingSession); setForms(list); setScenes(by); setState('ready')
     }
@@ -165,7 +178,7 @@ function PrintInner({ id }: { id: string }) {
           </div>
         )}
         {forms.map((f, i) => (
-          <FormBlock key={f.id} f={f} scenes={scenes[f.id] ?? []} index={wholeSession ? i + 1 : undefined} total={wholeSession ? forms.length : undefined} sessionTitle={wholeSession ? undefined : session.title} />
+          <FormBlock key={f.id} f={f} scenes={scenes[f.id] ?? []} videos={videos[f.id] ?? []} index={wholeSession ? i + 1 : undefined} total={wholeSession ? forms.length : undefined} sessionTitle={wholeSession ? undefined : session.title} />
         ))}
       </div>
     </div>

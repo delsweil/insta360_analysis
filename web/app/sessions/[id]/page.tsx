@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic'
 
+import { copyOfVideo, type FormVideoRow } from '@/lib/video'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getCurrentUserRole, isCoachOrAdmin, isAdmin } from '@/lib/supabase'
@@ -136,6 +137,8 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
     const { data: sc } = await supabase.from('form_scenes').select('*').eq('form_id', f.id)
     const rows = ((sc ?? []) as FormSceneRow[]).sort((a, b) => a.position - b.position)
     for (const r of rows) await supabase.from('form_scenes').insert({ form_id: copy.id, position: r.position, background: r.background, shapes: r.shapes, caption: r.caption })
+    const { data: vids } = await supabase.from('form_videos').select('*').eq('form_id', f.id)
+    for (const v of (vids ?? []) as FormVideoRow[]) await supabase.from('form_videos').insert(copyOfVideo(v, copy.id))
     const next = reindex([...forms.slice(0, i + 1), copy, ...forms.slice(i + 1)])
     setForms(next)
     if (rows[0]) setFirstScene(m => ({ ...m, [copy.id]: { ...rows[0], id: 'copy-' + copy.id, form_id: copy.id } }))
