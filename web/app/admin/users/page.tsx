@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { parseInviteList, chunk, MAX_BULK, type BulkResult } from '@/lib/bulkInvite'
 import Topbar from '@/components/Topbar'
 
 type UserWithRole = {
@@ -37,6 +38,17 @@ export default function AdminUsersPage() {
   const [inviteLink, setInviteLink] = useState('')
   const [inviteInfo, setInviteInfo] = useState<{ role: string; maxUses: number; expiryDays: number } | null>(null)
   const [inviteCopied, setInviteCopied] = useState(false)
+
+  // Bulk invite state
+  const [bulkText, setBulkText] = useState('')
+  const [bulkRole, setBulkRole] = useState<'coach' | 'player'>('coach')
+  const [bulkMode, setBulkMode] = useState<'emails' | 'links'>('links')
+  const [bulkDays, setBulkDays] = useState(14)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkResults, setBulkResults] = useState<(BulkResult & { link?: string })[] | null>(null)
+  const [bulkError, setBulkError] = useState('')
+  const [bulkCopied, setBulkCopied] = useState(false)
+  const bulkParsed = parseInviteList(bulkText)
 
   // Set-password state: which user's form is open, the typed password, status
   const [pwUser, setPwUser] = useState<string | null>(null)
@@ -144,6 +156,48 @@ export default function AdminUsersPage() {
       alert('Network error — please try again.')
     }
     setGeneratingLink(false)
+  }
+
+  const handleBulkInvite = async () => {
+    setBulkError(''); setBulkResults(null)
+    const { entries } = bulkParsed
+    if (entries.length === 0) { setBulkError('Add at least one valid email address.'); return }
+    if (entries.length > MAX_BULK) { setBulkError(`At most ${MAX_BULK} people at a time.`); return }
+    setBulkBusy(true)
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { setBulkError('Your session expired — please refresh and log in again.'); setBulkBusy(false); return }
+    const all: (BulkResult & { link?: string })[] = []
+    try {
+      for (const part of chunk(entries, bulkMode === 'emails' ? 10 : MAX_BULK)) {
+        const res = await fetch('/api/admin/bulk-invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ mode: bulkMode, role: bulkRole, entries: part, expiryDays: bulkDays }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          for (const e of part) all.push({ ...e, status: 'error', message: data.error ?? 'Request failed' })
+          continue
+        }
+        for (const r of data.results as (BulkResult & { token?: string; userId?: string })[]) {
+          all.push({ ...r, link: r.token ? `${window.location.origin}/join/${r.token}` : undefined })
+          if (bulkMode === 'emails' && r.status === 'invited' && r.userId) {
+            setUsers(prev => prev.some(u => u.id === r.userId) ? prev : [...prev, { id: r.userId as string, email: r.email, created_at: '', role: bulkRole }])
+          }
+        }
+        setBulkResults([...all])
+      }
+    } catch {
+      setBulkError('Network error — please try again. People already processed are listed below.')
+    }
+    setBulkResults([...all])
+    setBulkBusy(false)
+  }
+
+  const handleCopyBulk = async () => {
+    const lines = (bulkResults ?? []).filter(r => r.link).map(r => `${r.name ? `${r.name} <${r.email}>` : r.email}\t${r.link}`)
+    await navigator.clipboard.writeText(lines.join('\n'))
+    setBulkCopied(true); setTimeout(() => setBulkCopied(false), 2000)
   }
 
   const handleCopyInvite = async () => {
@@ -579,6 +633,87 @@ export default function AdminUsersPage() {
                 {inviteInfo && (inviteInfo.maxUses === 1 ? 'Single-use' : `Up to ${inviteInfo.maxUses} sign-ups`)}
                 {' · '}expires in {inviteInfo?.expiryDays} day{inviteInfo?.expiryDays === 1 ? '' : 's'}
                 {' · '}grants <strong>{inviteInfo?.role}</strong> access.
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bulk invite */}
+        <div data-testid="bulk-card" style={{
+          background: '#fff', border: '1px solid #E4E6EE',
+          borderRadius: 12, padding: '16px 18px', marginBottom: 16,
+        }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: '#111318', marginBottom: 4 }}>Bulk invite</div>
+          <div style={{ fontSize: 12, color: '#8A8F9E', marginBottom: 10 }}>
+            Paste one person per line: <code>anna@club.de</code>, <code>Anna Muster &lt;anna@club.de&gt;</code> or <code>anna@club.de, Anna Muster</code>. A column copied from a spreadsheet works too.
+          </div>
+          <textarea
+            data-testid="bulk-text" value={bulkText} rows={6}
+            onChange={e => { setBulkText(e.target.value); setBulkResults(null); setBulkError('') }}
+            placeholder={'anna@club.de\nBen Muster <ben@club.de>'}
+            style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, padding: '8px 10px', border: '1px solid #E4E6EE', borderRadius: 8, outline: 'none', fontFamily: 'DM Sans, sans-serif', resize: 'vertical' }}
+          />
+          <div data-testid="bulk-summary" style={{ fontSize: 12, color: '#4A4F5C', margin: '6px 0 10px' }}>
+            {bulkParsed.entries.length} {bulkParsed.entries.length === 1 ? 'person' : 'people'} recognised
+            {bulkParsed.duplicates.length > 0 && <> · {bulkParsed.duplicates.length} duplicate{bulkParsed.duplicates.length === 1 ? '' : 's'} ignored</>}
+            {bulkParsed.invalid.length > 0 && <span style={{ color: '#b91c1c' }}> · no email address in: {bulkParsed.invalid.slice(0, 3).join(' | ')}{bulkParsed.invalid.length > 3 ? ' …' : ''}</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select data-testid="bulk-role" value={bulkRole} onChange={e => setBulkRole(e.target.value as 'coach' | 'player')}
+              style={{ fontSize: 13, padding: '8px 10px', border: '1px solid #E4E6EE', borderRadius: 8, fontFamily: 'DM Sans, sans-serif', background: '#fff' }}>
+              <option value="coach">Coach</option>
+              <option value="player">Player</option>
+            </select>
+            <select data-testid="bulk-mode" value={bulkMode} onChange={e => { setBulkMode(e.target.value as 'emails' | 'links'); setBulkResults(null) }}
+              style={{ fontSize: 13, padding: '8px 10px', border: '1px solid #E4E6EE', borderRadius: 8, fontFamily: 'DM Sans, sans-serif', background: '#fff' }}>
+              <option value="links">Create a personal link for each</option>
+              <option value="emails">Send an invitation email to each</option>
+            </select>
+            {bulkMode === 'links' && (
+              <label style={{ fontSize: 12, color: '#8A8F9E', display: 'flex', alignItems: 'center', gap: 6 }}>
+                Valid for
+                <input data-testid="bulk-days" type="number" min={1} max={90} value={bulkDays}
+                  onChange={e => setBulkDays(Math.min(90, Math.max(1, Number(e.target.value) || 1)))}
+                  style={{ width: 56, fontSize: 13, padding: '7px 8px', border: '1px solid #E4E6EE', borderRadius: 8, fontFamily: 'DM Sans, sans-serif' }} />
+                days
+              </label>
+            )}
+            <button data-testid="bulk-go" onClick={handleBulkInvite} disabled={bulkBusy || bulkParsed.entries.length === 0}
+              style={{ fontSize: 13, fontWeight: 600, padding: '8px 18px', borderRadius: 8, border: 'none',
+                background: bulkBusy || bulkParsed.entries.length === 0 ? '#E4E6EE' : '#0f2972', color: bulkBusy || bulkParsed.entries.length === 0 ? '#8A8F9E' : '#fff',
+                cursor: bulkBusy || bulkParsed.entries.length === 0 ? 'default' : 'pointer' }}>
+              {bulkBusy ? 'Working…' : bulkMode === 'links' ? `Create ${bulkParsed.entries.length || ''} links`.replace('  ', ' ') : `Send ${bulkParsed.entries.length || ''} invitations`.replace('  ', ' ')}
+            </button>
+          </div>
+          <div style={{ fontSize: 11, color: '#8A8F9E', marginTop: 8 }}>
+            {bulkMode === 'links'
+              ? 'Every link works once, for one person, and gives the chosen role. You send them yourself (WhatsApp, mail, …).'
+              : 'Each person gets an email to set their own password, with the chosen role. Supabase’s built-in mail sending is limited to a few messages per hour — for larger groups, personal links are more reliable.'}
+          </div>
+          {bulkError && <div data-testid="bulk-error" style={{ fontSize: 12, color: '#b91c1c', marginTop: 8 }}>{bulkError}</div>}
+          {bulkResults && (
+            <div data-testid="bulk-results" style={{ marginTop: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                <div style={{ fontSize: 12, color: '#4A4F5C' }}>
+                  {bulkResults.filter(r => r.status === 'invited').length} of {bulkResults.length} done
+                  {bulkResults.some(r => r.status !== 'invited') && <span style={{ color: '#b91c1c' }}> · {bulkResults.filter(r => r.status !== 'invited').length} need attention</span>}
+                </div>
+                {bulkResults.some(r => r.link) && (
+                  <button data-testid="bulk-copy" onClick={handleCopyBulk} style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1.5px solid #0f2972', background: bulkCopied ? '#0f2972' : '#fff', color: bulkCopied ? '#fff' : '#0f2972', cursor: 'pointer' }}>
+                    {bulkCopied ? '✓ Copied' : 'Copy all (name, link)'}
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {bulkResults.map(r => (
+                  <div key={r.email} data-testid="bulk-row" style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12.5, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, color: r.status === 'invited' ? '#166534' : r.status === 'exists' ? '#92400e' : '#b91c1c', minWidth: 14 }}>{r.status === 'invited' ? '✓' : r.status === 'exists' ? '•' : '✕'}</span>
+                    <span style={{ color: '#111318' }}>{r.name ? `${r.name} · ` : ''}{r.email}</span>
+                    {r.status === 'exists' && <span style={{ color: '#92400e' }}>already has an account</span>}
+                    {r.status === 'error' && <span style={{ color: '#b91c1c' }}>{r.message}</span>}
+                    {r.link && <input readOnly value={r.link} onFocus={e => e.currentTarget.select()} style={{ flex: '1 1 260px', fontSize: 11.5, padding: '3px 6px', border: '1px solid #E4E6EE', borderRadius: 6, color: '#4A4F5C', fontFamily: 'monospace' }} />}
+                  </div>
+                ))}
               </div>
             </div>
           )}
