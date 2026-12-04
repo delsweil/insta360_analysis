@@ -13,6 +13,7 @@ import SceneEditor from '@/components/SceneEditor'
 import ConceptPicker, { ConceptChips } from '@/components/ConceptPicker'
 import { normalizeConceptIds, conceptById } from '@/lib/gameModel'
 import { defaultBackground, emptyScene, type BackgroundType, type Scene } from '@/lib/scene'
+import { canDeleteForm, toggleSelection, wording } from '@/lib/formSelect'
 import { parseTags, moveItem, reindex, totalMinutes, sceneOf, formFootprint, FORM_KIND_LABELS, type TrainingSession, type SessionForm, type FormSceneRow, type FormKind } from '@/lib/sessions'
 
 const NAVY = '#0f2972'
@@ -36,6 +37,10 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const [forms, setForms] = useState<SessionForm[]>([])
   const [firstScene, setFirstScene] = useState<Record<string, FormSceneRow>>({})
   const [confirmForm, setConfirmForm] = useState<string | null>(null)
+  const [selMode, setSelMode] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [confirmPicked, setConfirmPicked] = useState(false)
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const layoutPending = useRef<Scene | null>(null)
@@ -146,11 +151,28 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   }
 
   async function deleteForm(f: SessionForm) {
-    const { error } = await supabase.from('session_forms').delete().eq('id', f.id)
+    const { data: gone, error } = await supabase.from('session_forms').delete().eq('id', f.id).select('id')
     if (error) { setSave('error'); setSaveMsg(error.message); return }
+    if (!gone || gone.length === 0) { setSave('error'); setSaveMsg('Diese Form kann nicht gelöscht werden (Bibliothek oder Vorschlag: nur ein Admin).'); setConfirmForm(null); return }
     const next = reindex(forms.filter(x => x.id !== f.id))
     setForms(next); setConfirmForm(null)
     await writeFormPositions(next.filter((_, k) => k >= forms.findIndex(x => x.id === f.id)))
+  }
+
+  const deletable = (f: SessionForm) => canDeleteForm({ isSessionOwner: mine, isAdmin: isAdmin(role), status: f.library_status ?? 'private' })
+  function leaveSelection() { setSelMode(false); setPicked(new Set()); setAnchor(null); setConfirmPicked(false) }
+  async function deletePicked() {
+    const ids = forms.filter(f => picked.has(f.id) && deletable(f)).map(f => f.id)
+    if (ids.length === 0) return
+    const { data: gone, error } = await supabase.from('session_forms').delete().in('id', ids).select('id')
+    if (error) { setSave('error'); setSaveMsg(error.message); return }
+    const goneIds = new Set((gone ?? []).map(r => (r as { id: string }).id))
+    const rest = forms.filter(f => !goneIds.has(f.id))
+    const next = reindex(rest)
+    const first = next.findIndex((f, i) => rest[i].position !== i)
+    setForms(next); leaveSelection()
+    if (goneIds.size < ids.length) { setSave('error'); setSaveMsg(`${ids.length - goneIds.size} Form(en) konnten nicht gelöscht werden.`) }
+    if (first >= 0) await writeFormPositions(next.slice(first).filter(f => (f.library_status ?? 'private') === 'private'))
   }
 
   async function remove() {
@@ -344,6 +366,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                 <div style={label}>
                   Formen{forms.length ? ` · ${forms.length}` : ''}{totalMinutes(forms) ? ` · ${totalMinutes(forms)} Min.` : ''}
                 </div>
+                {(mine || isAdmin(role)) && forms.some(deletable) && (
+                  <button data-testid="select-forms" onClick={() => (selMode ? leaveSelection() : setSelMode(true))} style={{ fontSize: 12, fontWeight: 600, padding: '7px 14px', borderRadius: 8, border: '1.5px solid #E4E6EE', background: selMode ? '#e8edf8' : '#fff', color: NAVY, cursor: 'pointer', fontFamily: 'DM Sans, sans-serif' }}>{selMode ? 'Auswahl beenden' : 'Mehrere auswählen'}</button>
+                )}
                 {mine && (
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button data-testid="add-exercise" onClick={() => addForm('exercise')} style={{ fontSize: 12, fontWeight: 600, padding: '7px 14px', borderRadius: 8, border: 'none', background: NAVY, color: '#fff', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif' }}>+ Übung</button>
@@ -352,6 +377,22 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                   </div>
                 )}
               </div>
+              {selMode && (
+                <div data-testid="form-select-bar" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8, padding: '8px 10px', background: '#f3f5fb', borderRadius: 10, fontSize: 13, color: '#33384a' }}>
+                  <b data-testid="form-select-count">{wording(picked.size, 'Form', 'Formen')} ausgewählt</b>
+                  <button data-testid="form-select-all" onClick={() => setPicked(new Set(forms.filter(deletable).map(f => f.id)))} style={{ fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 8, border: '1.5px solid #E4E6EE', background: '#fff', color: NAVY, cursor: 'pointer' }}>Alle</button>
+                  <button onClick={() => { setPicked(new Set()); setConfirmPicked(false) }} style={{ fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 8, border: '1.5px solid #E4E6EE', background: '#fff', color: NAVY, cursor: 'pointer' }}>Keine</button>
+                  <span style={{ fontSize: 12, color: MUTED }}>Shift-Klick wählt einen Bereich.</span>
+                  <span style={{ flex: 1 }} />
+                  {!confirmPicked
+                    ? <button data-testid="form-delete-picked" disabled={picked.size === 0} onClick={() => setConfirmPicked(true)} style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1.5px solid #fca5a5', background: '#fff', color: '#991b1b', cursor: 'pointer', opacity: picked.size === 0 ? 0.4 : 1 }}>{picked.size ? `${wording(picked.size, 'Form', 'Formen')} löschen` : 'Löschen'}</button>
+                    : <>
+                        <span style={{ color: '#991b1b' }}>{wording(picked.size, 'Form', 'Formen')} mit allen Skizzen wirklich löschen?</span>
+                        <button onClick={() => setConfirmPicked(false)} style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1.5px solid #E4E6EE', background: '#fff', color: NAVY, cursor: 'pointer' }}>Abbrechen</button>
+                        <button data-testid="form-delete-picked-confirm" onClick={deletePicked} style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer' }}>Löschen</button>
+                      </>}
+                </div>
+              )}
               {forms.length === 0 ? (
                 <div style={{ border: '1.5px dashed #cfd4e2', borderRadius: 12, padding: '28px 20px', textAlign: 'center', color: MUTED, fontSize: 13 }}>
                   {mine ? 'Noch keine Formen. Füge eine Übung oder Spielform hinzu.' : 'Diese Einheit hat noch keine Formen.'}
@@ -363,25 +404,32 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                     return (
                       <div key={f.id}>
                         <div data-testid="form-card" style={{ background: '#fff', border: '1px solid #E4E6EE', borderRadius: confirmForm === f.id ? '12px 12px 0 0' : 12, padding: 10, display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <div onClick={() => router.push(`/sessions/${session.id}/forms/${f.id}`)} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, cursor: 'pointer' }}>
+                          {selMode && (
+                            <input type="checkbox" data-testid="form-pick" aria-label={`${f.title} auswählen`} disabled={!deletable(f)} checked={picked.has(f.id)} readOnly
+                              onClick={e => { setPicked(toggleSelection(forms.filter(deletable).map(x => x.id), picked, f.id, { anchor, range: e.shiftKey })); setAnchor(f.id); setConfirmPicked(false) }}
+                              style={{ width: 18, height: 18, flex: '0 0 18px', cursor: deletable(f) ? 'pointer' : 'not-allowed' }} />
+                          )}
+                          <div onClick={() => { if (selMode) { if (deletable(f)) { setPicked(toggleSelection(forms.filter(deletable).map(x => x.id), picked, f.id)); setAnchor(f.id); setConfirmPicked(false) } return } router.push(`/sessions/${session.id}/forms/${f.id}`) }} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, cursor: 'pointer' }}>
                             <div style={{ width: 92, flex: '0 0 92px', borderRadius: 8, overflow: 'hidden', border: '1px solid #eceef3', background: '#fbfbf8' }}>
                               {fs ? <SceneCanvas scene={sceneOf(fs)} look="clean" testId="card-thumb" /> : <div style={{ height: 62 }} />}
                             </div>
                             <div style={{ minWidth: 0 }}>
                               <div style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 17, color: NAVY, letterSpacing: '0.02em', lineHeight: 1.1 }}>{i + 1}. {f.title}</div>
                               <div style={{ fontSize: 12, color: MUTED, marginTop: 3 }}>
-                                {FORM_KIND_LABELS[f.kind]}{f.duration_min ? ` · ${f.duration_min} Min.` : ''}{f.players ? ` · ${f.players}` : ''}
+                                {FORM_KIND_LABELS[f.kind]}{f.duration_min ? ` · ${f.duration_min} Min.` : ''}{f.players ? ` · ${f.players}` : ''}{f.library_status === 'library' ? ' · In der Bibliothek' : f.library_status === 'proposed' ? ' · Vorschlag' : ''}
                               </div>
                               {(f.concepts ?? []).length > 0 && <div style={{ marginTop: 4 }}><ConceptChips ids={f.concepts ?? []} /></div>}
                             </div>
                           </div>
-                          {mine && (
+                          {!selMode && (mine || deletable(f)) && (
                             <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                              {mine && <>
                               <button aria-label="Nach oben" disabled={i === 0} onClick={() => moveForm(i, i - 1)} style={{ fontSize: 14, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px', opacity: i === 0 ? 0.35 : 1 }}>↑</button>
                               <button aria-label="Nach unten" disabled={i === forms.length - 1} onClick={() => moveForm(i, i + 1)} style={{ fontSize: 14, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px', opacity: i === forms.length - 1 ? 0.35 : 1 }}>↓</button>
                               <button aria-label="PDF dieser Form" title="PDF dieser Form" data-testid="form-pdf" onClick={() => window.open(`/sessions/${id}/print?form=${f.id}`, '_blank')} style={{ fontSize: 11, fontWeight: 700, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}>PDF</button>
                               <button aria-label="Duplizieren" data-testid="form-duplicate" onClick={() => duplicateForm(f)} style={{ fontSize: 13, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}>⧉</button>
-                              <button aria-label="Löschen" data-testid="form-delete" onClick={() => setConfirmForm(confirmForm === f.id ? null : f.id)} style={{ fontSize: 14, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}>✕</button>
+                              </>}
+                              {deletable(f) && <button aria-label="Löschen" data-testid="form-delete" onClick={() => setConfirmForm(confirmForm === f.id ? null : f.id)} style={{ fontSize: 14, color: MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: '6px' }}>✕</button>}
                             </div>
                           )}
                         </div>

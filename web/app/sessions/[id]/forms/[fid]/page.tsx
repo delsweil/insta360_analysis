@@ -10,6 +10,7 @@ import ShareLink from '@/components/ShareLink'
 import SceneEditor, { SizeInput } from '@/components/SceneEditor'
 import SceneAnimator from '@/components/SceneAnimator'
 import FormVideos from '@/components/FormVideos'
+import { toggleSelection, wording } from '@/lib/formSelect'
 import type { FormVideoRow } from '@/lib/video'
 import { copyOfVideo } from '@/lib/video'
 import { DEFAULT_HOLD_S, DEFAULT_MOVE_S, MIN_S, MAX_S, holdOf, moveOf, type Step } from '@/lib/anim'
@@ -42,6 +43,10 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
   const [duration, setDuration] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmScene, setConfirmScene] = useState(false)
+  const [selMode, setSelMode] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [confirmPicked, setConfirmPicked] = useState(false)
   const steps = useMemo<Step[]>(() => scenes.map(r => ({ scene: sceneOf(r), timing: r.timing })), [scenes])
 
   const pending = useRef<{ form: Partial<SessionForm>; scenes: Map<string, Partial<FormSceneRow>> }>({ form: {}, scenes: new Map() })
@@ -52,7 +57,7 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
   const status: LibraryStatus = form?.library_status ?? 'private'
   const admin = isAdmin(role)
   // the author edits while the form is a draft; admins edit what is in the review/library process
-  const mine = owner ? status === 'private' : admin && status !== 'private'
+  const mine = (owner && status === 'private') || (admin && status !== 'private')
   const [returnNote, setReturnNote] = useState('')
 
   useEffect(() => {
@@ -175,6 +180,21 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
     await writePositions(next.filter((s, i) => i >= active))
   }
 
+  function leaveSelection() { setSelMode(false); setPicked(new Set()); setAnchor(null); setConfirmPicked(false) }
+  async function deletePicked() {
+    if (picked.size === 0) return
+    await flush()
+    const ids = [...picked]
+    const { data: gone, error } = await supabase.from('form_scenes').delete().in('id', ids).select('id')
+    if (error) { setSave('error'); setSaveMsg(error.message); return }
+    const goneIds = new Set((gone ?? []).map(r => (r as { id: string }).id))
+    const next = reindex(scenes.filter(sc => !goneIds.has(sc.id)))
+    const firstChanged = next.findIndex((sc, i) => scenes.filter(x => !goneIds.has(x.id))[i]?.position !== i)
+    setScenes(next); setActive(a => Math.max(0, Math.min(a, next.length - 1)))
+    leaveSelection()
+    await writePositions(firstChanged < 0 ? [] : next.slice(firstChanged))
+  }
+
   // ── sections ──
   const sections = form?.sections ?? []
   const setSections = (next: Section[]) => patchForm({ sections: next })
@@ -182,8 +202,9 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
 
   async function deleteForm() {
     await flush()
-    const { error } = await supabase.from('session_forms').delete().eq('id', fid)
+    const { data: gone, error } = await supabase.from('session_forms').delete().eq('id', fid).select('id')
     if (error) { setSave('error'); setSaveMsg(error.message); return }
+    if (!gone || gone.length === 0) { setSave('error'); setSaveMsg('Diese Form kann nicht gelöscht werden (sie ist in der Bibliothek oder ein Vorschlag; das darf ein Admin).'); setConfirmDelete(false); return }
     router.push(`/sessions/${sessionId}`)
   }
 
@@ -234,12 +255,25 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
           {form && (
             <span style={{ display: 'inline-flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {(owner || admin) && <ShareLink kind="form" targetId={form.id} />}
+            {mine && <button data-testid="form-delete-open" onClick={() => setConfirmDelete(true)} style={{ fontSize: 12, fontWeight: 600, color: '#991b1b', background: '#fff', border: '1.5px solid #fca5a5', borderRadius: 8, cursor: 'pointer', padding: '7px 12px', fontFamily: 'DM Sans, sans-serif' }}>Form löschen</button>}
             <button data-testid="pdf-form" onClick={() => window.open(`/sessions/${sessionId}/print?form=${form.id}`, '_blank')} style={{ fontSize: 12, fontWeight: 600, color: NAVY, background: '#fff', border: '1.5px solid #E4E6EE', borderRadius: 8, cursor: 'pointer', padding: '7px 12px', fontFamily: 'DM Sans, sans-serif' }}>
               PDF dieser Form
             </button>
             </span>
           )}
         </div>
+
+        {mine && confirmDelete && (
+          <div data-testid="form-delete-panel" style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            <span style={{ fontSize: 13, color: '#991b1b' }}>
+              {status === 'private' ? 'Form mit allen Skizzen löschen? Das lässt sich nicht rückgängig machen.' : 'Diese Form ist in der Bibliothek bzw. ein Vorschlag. Sie verschwindet dort für alle und lässt sich nicht wiederherstellen. Löschen?'}
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => setConfirmDelete(false)} style={btn()}>Abbrechen</button>
+              <button data-testid="confirm-delete-form" onClick={deleteForm} style={btn(false, { background: '#ef4444', color: '#fff', borderColor: '#ef4444' })}>Löschen</button>
+            </div>
+          </div>
+        )}
 
         {notFound || !form ? (
           <div style={{ background: '#fff', border: '1px solid #E4E6EE', borderRadius: 12, padding: '40px 20px', textAlign: 'center', color: MUTED, fontSize: 14 }}>Diese Form gibt es nicht, oder du darfst sie nicht sehen.</div>
@@ -337,8 +371,9 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
                     {scene && <button data-testid="copy-scene" onClick={copyAsNext} style={btn()} title="Kopiert diese Skizze als nächste, zum Weiterzeichnen">Als nächste kopieren</button>}
                     {scene && scenes.length > 1 && <button data-testid="scene-left" onClick={() => moveScene(-1)} disabled={active === 0} style={btn(false, { opacity: active === 0 ? 0.4 : 1 })}>←</button>}
                     {scene && scenes.length > 1 && <button data-testid="scene-right" onClick={() => moveScene(1)} disabled={active === scenes.length - 1} style={btn(false, { opacity: active === scenes.length - 1 ? 0.4 : 1 })}>→</button>}
-                    {scene && !confirmScene && <button data-testid="delete-scene" onClick={() => setConfirmScene(true)} style={btn(false, { color: '#991b1b', borderColor: '#fca5a5' })}>Skizze löschen</button>}
-                    {scene && confirmScene && <button data-testid="confirm-delete-scene" onClick={deleteScene} style={btn(false, { background: '#ef4444', color: '#fff', borderColor: '#ef4444' })}>Wirklich löschen</button>}
+                    {scenes.length > 1 && <button data-testid="select-scenes" onClick={() => (selMode ? leaveSelection() : setSelMode(true))} style={btn(selMode)}>{selMode ? 'Auswahl beenden' : 'Mehrere auswählen'}</button>}
+                    {scene && !selMode && !confirmScene && <button data-testid="delete-scene" onClick={() => setConfirmScene(true)} style={btn(false, { color: '#991b1b', borderColor: '#fca5a5' })}>Skizze löschen</button>}
+                    {scene && !selMode && confirmScene && <button data-testid="confirm-delete-scene" onClick={deleteScene} style={btn(false, { background: '#ef4444', color: '#fff', borderColor: '#ef4444' })}>Wirklich löschen</button>}
                   </div>
                 )}
               </div>
@@ -349,10 +384,32 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
                 </div>
               ) : (
                 <>
+                  {mine && selMode && (
+                    <div data-testid="select-bar" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8, padding: '8px 10px', background: '#f3f5fb', borderRadius: 10, fontSize: 13, color: '#33384a' }}>
+                      <b data-testid="select-count">{wording(picked.size, 'Skizze', 'Skizzen')} ausgewählt</b>
+                      <button data-testid="select-all" onClick={() => setPicked(new Set(scenes.map(x => x.id)))} style={btn()}>Alle</button>
+                      <button data-testid="select-none" onClick={() => { setPicked(new Set()); setConfirmPicked(false) }} style={btn()}>Keine</button>
+                      <span style={{ fontSize: 12, color: MUTED }}>Tipp: Shift-Klick wählt einen ganzen Bereich.</span>
+                      <span style={{ flex: 1 }} />
+                      {!confirmPicked
+                        ? <button data-testid="delete-picked" disabled={picked.size === 0} onClick={() => setConfirmPicked(true)} style={btn(false, { color: '#991b1b', borderColor: '#fca5a5', opacity: picked.size === 0 ? 0.4 : 1 })}>{picked.size ? `${wording(picked.size, 'Skizze', 'Skizzen')} löschen` : 'Löschen'}</button>
+                        : <>
+                            <span style={{ color: '#991b1b' }}>{wording(picked.size, 'Skizze', 'Skizzen')} wirklich löschen?</span>
+                            <button onClick={() => setConfirmPicked(false)} style={btn()}>Abbrechen</button>
+                            <button data-testid="confirm-delete-picked" onClick={deletePicked} style={btn(false, { background: '#ef4444', color: '#fff', borderColor: '#ef4444' })}>Löschen</button>
+                          </>}
+                    </div>
+                  )}
                   {scenes.length > 1 && (
                     <div data-testid="scene-strip" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
                       {scenes.map((s, i) => (
-                        <button key={s.id} data-testid="scene-thumb" onClick={() => { setActive(i); setConfirmScene(false) }} style={{ flex: '0 0 auto', width: 116, padding: 4, borderRadius: 10, cursor: 'pointer', border: `2px solid ${i === active ? NAVY : '#E4E6EE'}`, background: '#fff' }}>
+                        <button key={s.id} data-testid="scene-thumb" data-picked={picked.has(s.id) ? '1' : '0'}
+                          onClick={e => {
+                            if (mine && selMode) { setPicked(toggleSelection(scenes.map(x => x.id), picked, s.id, { anchor, range: e.shiftKey })); setAnchor(s.id); setConfirmPicked(false); return }
+                            setActive(i); setConfirmScene(false)
+                          }}
+                          style={{ position: 'relative', flex: '0 0 auto', width: 116, padding: 4, borderRadius: 10, cursor: 'pointer', border: `2px solid ${selMode ? (picked.has(s.id) ? '#ef4444' : '#E4E6EE') : i === active ? NAVY : '#E4E6EE'}`, background: selMode && picked.has(s.id) ? '#fef2f2' : '#fff' }}>
+                          {selMode && <span aria-hidden style={{ position: 'absolute', top: 6, left: 6, width: 18, height: 18, borderRadius: 5, border: `2px solid ${picked.has(s.id) ? '#ef4444' : '#9aa0b4'}`, background: picked.has(s.id) ? '#ef4444' : '#fff', color: '#fff', fontSize: 12, lineHeight: '14px', fontWeight: 700, textAlign: 'center' }}>{picked.has(s.id) ? '✓' : ''}</span>}
                           <SceneCanvas scene={sceneOf(s)} look="clean" testId="thumb-svg" />
                           <div style={{ fontSize: 11, fontWeight: 600, color: i === active ? NAVY : MUTED, marginTop: 2 }}>{i + 1}{s.timing?.print === false && <span data-testid="no-print-mark" title="Nur in der Animation, nicht im PDF" style={{ marginLeft: 6, fontWeight: 500, color: MUTED }}>· ohne PDF</span>}</div>
                         </button>
@@ -448,21 +505,6 @@ export default function FormPage({ params }: { params: Promise<{ id: string; fid
               )}
             </div>
 
-            {mine && status === 'private' && (
-              <div style={{ marginTop: 18 }}>
-                {!confirmDelete ? (
-                  <button onClick={() => setConfirmDelete(true)} style={{ fontSize: 12, color: '#991b1b', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'DM Sans, sans-serif' }}>Form löschen</button>
-                ) : (
-                  <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 13, color: '#991b1b' }}>Form mit allen Skizzen löschen?</span>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button onClick={() => setConfirmDelete(false)} style={btn()}>Abbrechen</button>
-                      <button data-testid="confirm-delete-form" onClick={deleteForm} style={btn(false, { background: '#ef4444', color: '#fff', borderColor: '#ef4444' })}>Löschen</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>
