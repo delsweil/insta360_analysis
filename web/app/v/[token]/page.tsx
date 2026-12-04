@@ -41,7 +41,7 @@ function FormView({ f, scenes, videos = [], index, total }: { f: SessionForm; sc
         {meta && <div style={{ fontSize: 13, color: MUTED, fontWeight: 500 }}>{meta}</div>}
         {(f.concepts ?? []).length > 0 && <div style={{ marginTop: 6 }}><ConceptChips ids={f.concepts ?? []} /></div>}
       </header>
-      {scenes.length > 1 && <div data-testid="shared-animation"><SceneAnimator steps={steps} /></div>}
+      {scenes.length > 1 && <div data-testid="shared-animation"><SceneAnimator steps={steps} showJump={false} /></div>}
       {shown.length > 0 && (
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: single ? '1fr' : 'repeat(auto-fit, minmax(240px, 1fr))' }}>
           {shown.map((r, i) => (

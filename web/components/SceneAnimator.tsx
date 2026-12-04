@@ -12,7 +12,7 @@ const NAVY = '#0f2972'
 const MUTED = '#8A8F9E'
 const SPEEDS = [0.5, 1, 2]
 
-export default function SceneAnimator({ steps }: { steps: Step[] }) {
+export default function SceneAnimator({ steps, showJump = true }: { steps: Step[]; showJump?: boolean }) {
   const pl = useMemo(() => plan(steps), [steps])
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -115,7 +115,7 @@ export default function SceneAnimator({ steps }: { steps: Step[] }) {
         )}
         {exportErr && <span data-testid="export-error" style={{ fontSize: 12, color: '#991b1b' }}>{exportErr}</span>}
       </div>
-      {steps.length > 1 && (
+      {showJump && steps.length > 1 && (
         <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
           {steps.map((_, i) => (
             <button key={i} data-testid="anim-jump" onClick={() => { setPlaying(false); setT(pl.starts[i]) }} style={btn(frame.index === i)} aria-label={`Zu Skizze ${i + 1}`}>{i + 1}</button>
