@@ -4,8 +4,8 @@
 // The token is stored in the invite_tokens table with an expiry, a role and a
 // maximum number of sign-ups (max_uses; 1 = classic single-use link).
 // Each sign-up at /join/[token] consumes one use.
-// Multi-use links (max_uses > 1) are only allowed for the 'player' role, so a
-// leaked link can never hand out coach/admin access.
+// Multi-use links (max_uses > 1) are allowed for 'player' and 'coach'; admin links are always
+// single-use, so a leaked link can never hand out admin access.
 //
 // Requires: the invite_tokens table (see SQL migration below) and
 // supabase/invite_multi_use.sql (max_uses / uses columns, claim_invite()).
@@ -55,8 +55,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'expiryDays must be a whole number between 1 and 90' }, { status: 400 })
     if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 500)
       return NextResponse.json({ error: 'maxUses must be a whole number between 1 and 500' }, { status: 400 })
-    if (maxUses > 1 && role !== 'player')
-      return NextResponse.json({ error: 'Multi-use links are only allowed for the player role' }, { status: 400 })
+    if (maxUses > 1 && role === 'admin')
+      return NextResponse.json({ error: 'Admin links are always single-use' }, { status: 400 })
 
     const adminClient = createClient(supabaseUrl, serviceKey)
 
